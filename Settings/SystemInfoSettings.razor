@@ -334,14 +334,19 @@
     {
         SensorHostState.Ready => "Sensor ligado e lendo a temperatura.",
         SensorHostState.Starting => "Ligando o sensor…",
-        SensorHostState.NotInstalled => "O sensor de temperatura ainda não está instalado neste PC.",
+        SensorHostState.NotInstalled => MissingSensor,
         SensorHostState.NeedsUpdate => "O sensor instalado é de outra versão do plugin. Reinstale para atualizar.",
         SensorHostState.NoDriver => "O driver PawnIO não está instalado (ou pede reiniciar o Windows).",
         SensorHostState.NotElevated => "A tarefa rodou sem permissão de administrador. A conta do Windows precisa ser administradora.",
         SensorHostState.NoSensor => "O sensor deste processador não foi encontrado. Detalhes em %LOCALAPPDATA%\\OpenWigiDash\\logs\\sensor-host.log.",
         SensorHostState.Failed => "O sensor não respondeu: " + SensorHostClient.Shared.Detail,
-        _ => SensorInstalled ? "Sensor instalado; liga quando o widget está na tela." : "O sensor de temperatura ainda não está instalado neste PC.",
+        _ => SensorInstalled ? "Sensor instalado; liga quando o widget está na tela." : MissingSensor,
     };
+
+    /// <summary>O que falta: o driver PawnIO (às vezes já instalado por outro programa) é separado do Sensor Host.</summary>
+    private static string MissingSensor => OpenWigiDash.SensorHost.PawnIoDriver.InstalledVersion() is { } v && v >= OpenWigiDash.SensorHost.PawnIoDriver.Minimum
+        ? $"O driver PawnIO {v.ToString(3)} já está instalado. Falta o OpenWigiDash Sensor Host: o helper que lê o sensor e a tarefa no Agendador."
+        : "Faltam o driver PawnIO e o OpenWigiDash Sensor Host (o helper que lê o sensor e a tarefa no Agendador). Um UAC instala os dois.";
 
     private Severity SensorSeverity => SensorHostClient.Shared.State switch
     {
