@@ -212,3 +212,17 @@ Decisão do Victor: **sem temperatura do CPU** no System Info, para não depende
 **Revista em 3/12/2026:** a temperatura do CPU entra, pelo OpenWigiDash Sensor Host (LibreHardwareMonitorLib +
 driver PawnIO), instalado sob demanda com um UAC e chamado por uma tarefa agendada sem gatilho. Nada fica rodando
 quando o widget não está na tela. Ver [SENSOR-HOST.md](SENSOR-HOST.md).
+
+## Temperatura do SSD (3/12/2026)
+
+Diferente do CPU, o SSD NVMe entrega a temperatura a um usuário comum. Teste no PC do Victor, sem admin:
+
+- `CreateFile("\\.\PhysicalDriveN")` sem pedir leitura nem escrita + `IOCTL_STORAGE_QUERY_PROPERTY` com
+  `StorageDeviceTemperatureProperty`: **funciona**. ADATA SX8100NP: 46 °C (1 sensor). Fanxiang S500PRO: 41 °C
+  composta e sensores 41 e 48 °C. Cerca de 5 ms por leitura.
+- Log SMART do NVMe pelo mesmo IOCTL (`StorageDeviceProtocolSpecificProperty`, página 2): também funciona e bate.
+- `Get-StorageReliabilityCounter` (WMI `MSFT_PhysicalDiskToStorageReliabilityCounter`): acesso negado sem admin.
+
+No widget: métrica "SSD — temperatura" (grupo Temperatura), escala 0 a 100 °C. Dispositivo = o disco (vazio = o mais
+quente). Sensor = a composta (índice 0, a que o SSD dá como oficial) ou o mais quente. Os limites de alerta que o
+próprio SSD informa não viram padrão: o ADATA diz 118/150 °C. Código em `Metrics/DiskTemperature.cs`.

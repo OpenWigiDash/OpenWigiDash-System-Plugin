@@ -81,7 +81,7 @@ Um toque enquanto ainda está rodando é ignorado, para não abrir duas vezes.
 
 ## System Info
 
-Um widget só, que vira CPU, GPU, rede ou disco conforme a opção **Monitor**. Tudo vem do próprio Windows (contadores
+Um widget só, que vira CPU, GPU, rede, disco ou SSD conforme a opção **Monitor**. Tudo vem do próprio Windows (contadores
 de desempenho, DXGI e o kernel gráfico), sem admin e sem HWiNFO, LibreHardwareMonitor ou parecidos.
 
 | Métrica | De onde vem |
@@ -89,6 +89,7 @@ de desempenho, DXGI e o kernel gráfico), sem admin e sem HWiNFO, LibreHardwareM
 | CPU %, RAM %, Disco % de atividade, Rede ↓/↑ | Contadores do Windows (os mesmos do Gerenciador de Tarefas) |
 | GPU %, VRAM % | Contadores `GPU Engine` e `GPU Adapter Memory` |
 | GPU °C, GPU % do limite de energia | Kernel gráfico (`D3DKMT`), driver WDDM 2.9+ |
+| SSD °C | Consulta de temperatura do disco (`IOCTL_STORAGE_QUERY_PROPERTY`), SSD NVMe. Escolha o disco e o sensor (composta ou o mais quente) |
 | CPU W | `Energy Meter` (RAPL), só em PCs que publicam isso para o Windows |
 | GPU W | `nvml.dll` que vem com o driver NVIDIA (sem ela, a opção some) |
 | Ping | Google, Cloudflare ou um host seu |

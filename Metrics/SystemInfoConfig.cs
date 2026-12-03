@@ -38,6 +38,10 @@ public sealed record SystemInfoConfig
 
     public int IntervalMs { get; init; } = 1000;
 
+    /// <summary>Temperatura do SSD: o sensor composto (padrão) ou o mais quente.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<DiskSensor>))]
+    public DiskSensor DiskSensor { get; init; } = DiskSensor.Composite;
+
     [JsonConverter(typeof(JsonStringEnumConverter<NetworkUnit>))]
     public NetworkUnit NetworkUnit { get; init; } = NetworkUnit.MegabytesPerSecond;
 
@@ -86,7 +90,8 @@ public sealed record SystemInfoConfig
 
     public TimeSpan Interval => TimeSpan.FromMilliseconds(Math.Clamp(IntervalMs, 500, 10_000));
 
-    public MetricKey Key => new(Metric, string.IsNullOrWhiteSpace(Device) ? null : Device);
+    public MetricKey Key => new(Metric, string.IsNullOrWhiteSpace(Device) ? null : Device,
+        Metric == MetricKind.DiskTemperature ? DiskSensor : DiskSensor.Composite);
 }
 
 /// <summary>Cores prontas: as do System Vitals que o Victor usa (gráfico magenta em três fundos) e a paleta dele.</summary>
