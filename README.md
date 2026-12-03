@@ -11,7 +11,7 @@ plugin "System" do Stream Deck.
 | Open Application | Abre um app com o ícone dele. Toque abre (ou traz para a frente, se já está aberto); long-press fecha ou força o fechamento; uma bolinha verde no canto mostra que o app está aberto |
 | Audio Device | Troca a placa de som padrão do Windows (saída ou entrada). Cada toque passa para o próximo de uma lista (carrossel), long-press volta para o primeiro |
 | Execute | Roda um programa (.exe, .bat, .cmd, .ps1, atalho) com argumentos e pasta de execução, ou um comando inline no cmd/PowerShell. O tile fica verde quando dá certo e vermelho quando falha |
-| System Info | Uma métrica do PC (CPU, GPU, RAM, VRAM, rede, disco, ping) com o valor grande e um minigráfico em tempo real, como o System Vitals do Stream Deck. Sem programa de terceiros |
+| System Info | Uma métrica do PC (CPU, GPU, RAM, VRAM, rede, disco, ping) com o valor grande e um minigráfico em tempo real, como o System Vitals do Stream Deck. Sem programa de terceiros, a não ser a temperatura do CPU, que instala o OpenWigiDash Sensor Host na primeira vez ([docs/SENSOR-HOST.md](docs/SENSOR-HOST.md)) |
 
 Tamanhos: Mini (meia célula) e Small (o 1x1 da grade antiga). O System Info também tem Wide e Large.
 

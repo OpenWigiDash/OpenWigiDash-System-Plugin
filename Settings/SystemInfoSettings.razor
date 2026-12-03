@@ -31,6 +31,37 @@
                 <MudAlert Severity="Severity.Warning" Dense="true">@Unavailable(C.Metric)</MudAlert>
             }
 
+            @if (C.Metric == MetricKind.CpuTemperature)
+            {
+                <MudAlert Severity="@SensorSeverity" Dense="true">
+                    <MudText Typo="Typo.body2">@SensorStatus</MudText>
+                    @if (_sensorMessage is not null)
+                    {
+                        <MudText Typo="Typo.body2" Class="mt-1">@_sensorMessage</MudText>
+                    }
+                </MudAlert>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    O Windows não entrega a temperatura do processador a um programa comum. O OpenWigiDash Sensor Host lê o
+                    sensor pelo driver PawnIO (o mesmo do LibreHardwareMonitor). A instalação pede o UAC uma vez: instala o
+                    PawnIO, se faltar, e cria a tarefa "@SensorHostSetup.TaskPath" no Agendador de Tarefas, sem gatilho. Ela só
+                    roda enquanto este widget está na tela e fecha sozinha.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_sensorBusy" OnClick="InstallSensor"
+                               StartIcon="@Icons.Material.Filled.Thermostat">
+                        @(SensorInstalled ? "Reinstalar o sensor" : "Instalar o sensor de temperatura")
+                    </MudButton>
+                    @if (SensorInstalled)
+                    {
+                        <MudButton Variant="Variant.Text" Color="Color.Secondary" Disabled="@_sensorBusy" OnClick="UninstallSensor">Remover o sensor</MudButton>
+                    }
+                    @if (_sensorBusy)
+                    {
+                        <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                    }
+                </MudStack>
+            }
+
             @if (C.Metric == MetricKind.Ping)
             {
                 <MudAutocomplete T="string" Value="C.Device" ValueChanged="v => Save(C with { Device = string.IsNullOrWhiteSpace(v) ? null : v.Trim() })"
@@ -186,6 +217,7 @@
     protected override void OnInitialized()
     {
         Instance.Changed += OnChanged;
+        SensorHostClient.Shared.StateChanged += OnSensorChanged;
         UpdatePreview();
     }
 
@@ -293,5 +325,57 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    public void Dispose() => Instance.Changed -= OnChanged;
+    private bool _sensorBusy;
+    private string? _sensorMessage;
+
+    private bool SensorInstalled => SensorHostSetup.IsInstalled();
+
+    private string SensorStatus => SensorHostClient.Shared.State switch
+    {
+        SensorHostState.Ready => "Sensor ligado e lendo a temperatura.",
+        SensorHostState.Starting => "Ligando o sensor…",
+        SensorHostState.NotInstalled => "O sensor de temperatura ainda não está instalado neste PC.",
+        SensorHostState.NeedsUpdate => "O sensor instalado é de outra versão do plugin. Reinstale para atualizar.",
+        SensorHostState.NoDriver => "O driver PawnIO não está instalado (ou pede reiniciar o Windows).",
+        SensorHostState.NotElevated => "A tarefa rodou sem permissão de administrador. A conta do Windows precisa ser administradora.",
+        SensorHostState.NoSensor => "O sensor deste processador não foi encontrado. Detalhes em %LOCALAPPDATA%\\OpenWigiDash\\logs\\sensor-host.log.",
+        SensorHostState.Failed => "O sensor não respondeu: " + SensorHostClient.Shared.Detail,
+        _ => SensorInstalled ? "Sensor instalado; liga quando o widget está na tela." : "O sensor de temperatura ainda não está instalado neste PC.",
+    };
+
+    private Severity SensorSeverity => SensorHostClient.Shared.State switch
+    {
+        SensorHostState.Ready => Severity.Success,
+        SensorHostState.Starting or SensorHostState.Idle => Severity.Info,
+        SensorHostState.NotInstalled or SensorHostState.NeedsUpdate => Severity.Warning,
+        _ => Severity.Error,
+    };
+
+    private async Task InstallSensor()
+    {
+        _sensorBusy = true;
+        _sensorMessage = "Confirme o aviso do Windows (UAC) para instalar.";
+        StateHasChanged();
+        var result = await Instance.InstallSensorAsync();
+        _sensorMessage = result.Message;
+        _sensorBusy = false;
+    }
+
+    private async Task UninstallSensor()
+    {
+        _sensorBusy = true;
+        _sensorMessage = "Confirme o aviso do Windows (UAC) para remover.";
+        StateHasChanged();
+        var result = await Instance.UninstallSensorAsync();
+        _sensorMessage = result.Message;
+        _sensorBusy = false;
+    }
+
+    private void OnSensorChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Instance.Changed -= OnChanged;
+        SensorHostClient.Shared.StateChanged -= OnSensorChanged;
+    }
 }

@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    OpenWigiDash Sensor Host: helper que lê a temperatura do processador pelo LibreHardwareMonitorLib + driver
+    PawnIO, rodando elevado por uma tarefa agendada sem gatilho, e entrega as leituras ao plugin por named pipe.
+    Ver docs/SENSOR-HOST.md.
+
+    Self-contained e arquivo único: o Manager é self-contained, então o PC pode não ter o runtime do .NET.
+    O SystemPlugin.csproj publica este projeto em SensorHost\ ao lado do plugin.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>OpenWigiDash.SensorHost</RootNamespace>
+    <AssemblyName>OpenWigiDash.SensorHost</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Authors>Victor Perez</Authors>
+    <Company>OpenWigiDash</Company>
+    <Product>OpenWigiDash Sensor Host</Product>
+    <AssemblyTitle>OpenWigiDash Sensor Host</AssemblyTitle>
+    <Description>Lê a temperatura do processador para o widget System Info do OpenWigiDash.</Description>
+    <Version>1.0.0</Version>
+
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- Nada é extraído para o %TEMP% do usuário: um processo elevado carregando DLL de pasta gravável pelo usuário
+         seria uma brecha. As DLLs nativas, se houver, ficam ao lado do exe em Program Files. -->
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>embedded</DebugType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- A tarefa agendada é registrada pelo COM do Agendador (Schedule.Service), com dynamic. -->
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+  </ItemGroup>
+
+</Project>

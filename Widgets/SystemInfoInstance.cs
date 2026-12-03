@@ -97,10 +97,23 @@ public sealed class SystemInfoInstance : IWidgetInstance
     public ValueTask<WidgetFrame> RenderAsync(RenderReason reason, CancellationToken cancellationToken) =>
         ValueTask.FromResult(SparklineRenderer.Render(_context.PixelSize, CurrentVisual()));
 
-    internal SparkVisual CurrentVisual() => BuildVisual(Config, _series?.Snapshot() ?? []);
+    internal SparkVisual CurrentVisual() => BuildVisual(Config, _series?.Snapshot() ?? [], Notice());
+
+    private string? Notice()
+    {
+        try
+        {
+            return Source.Notice(Config.Metric);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>O que desenhar para a configuração e o histórico (bruto, na unidade do Windows).</summary>
-    internal static SparkVisual BuildVisual(SystemInfoConfig config, IReadOnlyList<double?> raw)
+    /// <param name="notice">Aviso no rodapé quando ainda não há número (ex.: "Toque para instalar").</param>
+    internal static SparkVisual BuildVisual(SystemInfoConfig config, IReadOnlyList<double?> raw, string? notice = null)
     {
         var info = MetricCatalog.Get(config.Metric);
         var values = raw.Select(v => v is { } x ? MetricCatalog.Display(config.Metric, x, config.NetworkUnit) : (double?)null).ToList();
@@ -110,13 +123,19 @@ public sealed class SystemInfoInstance : IWidgetInstance
         var unit = last is null ? "" : info.Unit;
         var max = config.Max is { } m && m > info.DefaultMin ? m : info.DefaultMax;
         var alert = config.AlertAbove is { } limit && last is { } current && current > limit;
-        return new SparkVisual(config, title, text, unit, values, info.DefaultMin, max, alert);
+        return new SparkVisual(config, title, text, unit, values, info.DefaultMin, max, alert, last is null ? notice : null);
     }
 
     public ValueTask OnTouchAsync(TouchEvent touch, CancellationToken cancellationToken)
     {
         if (touch.Kind != TouchKind.Tap)
             return ValueTask.CompletedTask;
+        // Temperatura do CPU sem o sensor: o toque instala (um UAC no PC), em vez de abrir o Gerenciador de Tarefas.
+        if (Config.Metric == MetricKind.CpuTemperature && SensorHostClient.Shared.NeedsSetup)
+        {
+            _ = InstallSensorAsync();
+            return ValueTask.CompletedTask;
+        }
         var target = Config.Tap switch
         {
             TapAction.TaskManager => "taskmgr.exe",
@@ -134,6 +153,28 @@ public sealed class SystemInfoInstance : IWidgetInstance
             _context.Logger.LogWarning(ex, "Não deu para abrir {Target}.", target);
         }
         return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Instala o OpenWigiDash Sensor Host (UAC no PC) e tenta ler logo em seguida.</summary>
+    internal async Task<SensorSetupResult> InstallSensorAsync()
+    {
+        var result = await SensorHostSetup.InstallAsync().ConfigureAwait(false);
+        if (result.Succeeded)
+            _context.Logger.LogInformation("Sensor de temperatura: {Message}", result.Message);
+        else
+            _context.Logger.LogWarning("Sensor de temperatura: {Message}", result.Message);
+        SensorHostClient.Shared.Retry();
+        Changed?.Invoke();
+        _context.RequestRender();
+        return result;
+    }
+
+    internal async Task<SensorSetupResult> UninstallSensorAsync()
+    {
+        var result = await SensorHostSetup.UninstallAsync().ConfigureAwait(false);
+        _context.Logger.LogInformation("Sensor de temperatura: {Message}", result.Message);
+        Changed?.Invoke();
+        return result;
     }
 
     public ValueTask OnSleepAsync(CancellationToken cancellationToken)

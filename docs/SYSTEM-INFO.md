@@ -208,3 +208,7 @@ No PC do Victor (Gigabyte B450M AORUS ELITE, Ryzen 7 5700X), sem admin:
   usuário comum: 62–64 °C parado, até 78 °C com carga.
 
 Decisão do Victor: **sem temperatura do CPU** no System Info, para não depender de programa de terceiros.
+
+**Revista em 3/12/2026:** a temperatura do CPU entra, pelo OpenWigiDash Sensor Host (LibreHardwareMonitorLib +
+driver PawnIO), instalado sob demanda com um UAC e chamado por uma tarefa agendada sem gatilho. Nada fica rodando
+quando o widget não está na tela. Ver [SENSOR-HOST.md](SENSOR-HOST.md).

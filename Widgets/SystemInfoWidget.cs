@@ -23,7 +23,7 @@ public sealed class SystemInfoWidget : IWidget
         Version = typeof(SystemInfoWidget).Assembly.GetName().Version ?? new Version(1, 0, 0),
         Author = "Victor Perez",
         Website = OpenApplicationWidget.Website,
-        Description = "Uma métrica do PC (CPU, GPU, RAM, VRAM, rede, disco, ping) com minigráfico em tempo real.",
+        Description = "Uma métrica do PC (CPU, GPU, RAM, VRAM, temperaturas, rede, disco, ping) com minigráfico em tempo real.",
         SupportedSizes = [WidgetSize.Mini, WidgetSize.Small, WidgetSize.Wide, WidgetSize.Large],
     };
 

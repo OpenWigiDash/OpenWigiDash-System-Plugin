@@ -5,7 +5,8 @@ namespace OpenWigiDash.SystemPlugin.Metrics;
 
 /// <summary>
 /// As métricas pelo que o Windows já entrega, sem admin e sem programa de terceiros: PDH, DXGI, D3DKMT e a memória.
-/// Watts da GPU pela <c>nvml.dll</c> do driver NVIDIA, se ela existir. Ver docs/SYSTEM-INFO.md.
+/// Watts da GPU pela <c>nvml.dll</c> do driver NVIDIA, se ela existir. A temperatura do CPU é a exceção: vem do
+/// OpenWigiDash Sensor Host (<see cref="SensorHostClient"/>), instalado sob demanda. Ver docs/SYSTEM-INFO.md.
 /// </summary>
 internal sealed class WindowsMetrics : IMetricSource, IDisposable
 {
@@ -53,6 +54,8 @@ internal sealed class WindowsMetrics : IMetricSource, IDisposable
                 MetricKind.GpuWatts => _nvml.Value?.HasDevices == true,
                 MetricKind.DiskActivity => _pdh!.Has(DiskIdle),
                 MetricKind.NetworkDown or MetricKind.NetworkUp => _pdh!.Has(NetReceived),
+                // Sempre na lista: se faltar o sensor, o tile oferece a instalação.
+                MetricKind.CpuTemperature => true,
                 _ => true,
             };
         }
@@ -136,11 +139,15 @@ internal sealed class WindowsMetrics : IMetricSource, IDisposable
                     return Sum(_received, key.Device);
                 case MetricKind.NetworkUp:
                     return Sum(_sent, key.Device);
+                case MetricKind.CpuTemperature:
+                    return SensorHostClient.Shared.Read();
                 default:
                     return null;
             }
         }
     }
+
+    public string? Notice(MetricKind kind) => kind == MetricKind.CpuTemperature ? SensorHostClient.Shared.Notice : null;
 
     public async Task<double?> PingAsync(string host, CancellationToken cancellationToken)
     {
@@ -247,6 +254,7 @@ internal sealed class WindowsMetrics : IMetricSource, IDisposable
                 _nvml.Value?.Dispose();
             _nvml = new(Nvml.TryLoad);
         }
+        SensorHostClient.Shared.Dispose();
     }
 
     [StructLayout(LayoutKind.Sequential)]

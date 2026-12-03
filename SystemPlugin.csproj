@@ -71,4 +71,22 @@
     <None Remove="tests\**" />
   </ItemGroup>
 
+  <!-- O OpenWigiDash Sensor Host (temperatura do CPU) é um exe à parte. Do projeto dele, o plugin só compila os
+       nomes e o protocolo do pipe (SensorHost\Shared), para os dois lados combinarem. -->
+  <ItemGroup>
+    <Compile Remove="SensorHost\**" />
+    <Content Remove="SensorHost\**" />
+    <None Remove="SensorHost\**" />
+    <Compile Include="SensorHost\Shared\*.cs" />
+  </ItemGroup>
+
+  <!-- O publish do plugin (deploy.ps1, pack, release) leva o Sensor Host já publicado em SensorHost\. Fica ali sem
+       uso até alguém escolher a temperatura do CPU: aí ele é copiado para Program Files (docs/SENSOR-HOST.md). -->
+  <Target Name="PublishSensorHost" AfterTargets="Publish" Condition="'$(SkipSensorHost)' != 'true'">
+    <PropertyGroup>
+      <_SensorHostOut>$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(PublishDir)', 'SensorHost'))))</_SensorHostOut>
+    </PropertyGroup>
+    <Exec Command="dotnet publish &quot;$(MSBuildThisFileDirectory)SensorHost\OpenWigiDash.SensorHost.csproj&quot; -c $(Configuration) -o &quot;$(_SensorHostOut)&quot; -nologo" />
+  </Target>
+
 </Project>

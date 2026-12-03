@@ -17,6 +17,8 @@ public enum MetricKind
     NetworkUp,
     DiskActivity,
     Ping,
+    /// <summary>Pelo OpenWigiDash Sensor Host (LibreHardwareMonitor + PawnIO), instalado na primeira vez que é escolhida.</summary>
+    CpuTemperature,
 }
 
 /// <summary>Grupo do menu "Monitor", como no System Vitals.</summary>
@@ -59,6 +61,7 @@ public static class MetricCatalog
         new(MetricKind.RamPercent, MetricGroup.Usage, "RAM — % de uso", "RAM", "%", 0, 100, true, false),
         new(MetricKind.GpuPercent, MetricGroup.Usage, "GPU — % de uso", "GPU", "%", 0, 100, true, true),
         new(MetricKind.VramPercent, MetricGroup.Usage, "VRAM — % de uso", "VRAM", "%", 0, 100, true, true),
+        new(MetricKind.CpuTemperature, MetricGroup.Temperature, "CPU — temperatura", "CPU °C", "°", 0, 100, false, false),
         new(MetricKind.GpuTemperature, MetricGroup.Temperature, "GPU — temperatura", "GPU °C", "°", 0, 120, false, true),
         new(MetricKind.CpuWatts, MetricGroup.Power, "CPU — watts (RAPL)", "CPU Watt", "W", 0, null, false, false),
         new(MetricKind.GpuPowerPercent, MetricGroup.Power, "GPU — % do limite de energia", "GPU Power", "%", 0, 100, true, true),

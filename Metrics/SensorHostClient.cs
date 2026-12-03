@@ -1,0 +1,229 @@
+using System.IO.Pipes;
+using System.Text;
+using OpenWigiDash.SensorHost;
+
+namespace OpenWigiDash.SystemPlugin.Metrics;
+
+/// <summary>Onde está o sensor de temperatura do CPU, para o tile e a tela de opções.</summary>
+public enum SensorHostState
+{
+    /// <summary>Ninguém pediu a temperatura ainda.</summary>
+    Idle,
+    /// <summary>Falta instalar (o exe em Program Files ou a tarefa deste usuário).</summary>
+    NotInstalled,
+    /// <summary>Tarefa disparada, esperando o helper abrir o pipe.</summary>
+    Starting,
+    Ready,
+    /// <summary>O helper instalado fala outra versão do protocolo: reinstalar atualiza.</summary>
+    NeedsUpdate,
+    /// <summary>O driver PawnIO sumiu ou ainda pede reinício.</summary>
+    NoDriver,
+    /// <summary>A tarefa subiu sem admin: a conta do Windows não é administradora.</summary>
+    NotElevated,
+    /// <summary>O LibreHardwareMonitor não achou o sensor deste processador.</summary>
+    NoSensor,
+    Failed,
+}
+
+/// <summary>
+/// A temperatura do CPU vinda do OpenWigiDash Sensor Host. Enquanto o coletor pedir leituras (<see cref="Read"/>),
+/// mantém uma conexão com o helper: dispara a tarefa, conecta no pipe e pede uma leitura por segundo. Quando os
+/// pedidos param (widget fora da tela, tela em repouso), fecha o pipe e o helper sai sozinho.
+/// </summary>
+internal sealed class SensorHostClient : IDisposable
+{
+    /// <summary>Sem <see cref="Read"/> nesse tempo, solta o helper. Maior que o intervalo máximo do gráfico (10 s).</summary>
+    internal static readonly TimeSpan ReleaseAfter = TimeSpan.FromSeconds(15);
+
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan FreshFor = TimeSpan.FromSeconds(5);
+    private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
+
+    public static SensorHostClient Shared { get; } = new();
+
+    private readonly object _gate = new();
+    private readonly CancellationTokenSource _stop = new();
+    private DateTime _wantedAt;
+    private Task? _loop;
+    private double? _latest;
+    private DateTime _latestAt;
+
+    public SensorHostState State { get; private set; } = SensorHostState.Idle;
+
+    /// <summary>O porquê do último <see cref="SensorHostState.Failed"/>.</summary>
+    public string? Detail { get; private set; }
+
+    public event Action? StateChanged;
+
+    /// <summary>Precisa do UAC de instalação: um toque no tile resolve.</summary>
+    public bool NeedsSetup => State is SensorHostState.NotInstalled or SensorHostState.NeedsUpdate or SensorHostState.NoDriver;
+
+    /// <summary>A última leitura, se for recente. Chamar é o que mantém o helper vivo.</summary>
+    public double? Read()
+    {
+        lock (_gate)
+        {
+            _wantedAt = DateTime.UtcNow;
+            if ((_loop is null || _loop.IsCompleted) && !_stop.IsCancellationRequested)
+                _loop = Task.Run(RunAsync);
+            return DateTime.UtcNow - _latestAt < FreshFor ? _latest : null;
+        }
+    }
+
+    /// <summary>Depois de instalar: tenta de novo já, sem esperar a pausa entre tentativas.</summary>
+    public void Retry()
+    {
+        lock (_gate)
+            _retry?.TrySetResult();
+    }
+
+    private TaskCompletionSource? _retry;
+
+    private bool Wanted => DateTime.UtcNow - _wantedAt < ReleaseAfter && !_stop.IsCancellationRequested;
+
+    private async Task RunAsync()
+    {
+        var pause = TimeSpan.FromSeconds(2);
+        while (Wanted)
+        {
+            if (!SensorHostSetup.IsInstalled())
+            {
+                SetState(SensorHostState.NotInstalled);
+                await PauseAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+                continue;
+            }
+            try
+            {
+                if (await SessionAsync().ConfigureAwait(false))
+                    pause = TimeSpan.FromSeconds(2);
+            }
+            catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException
+                                           or UnauthorizedAccessException or InvalidOperationException)
+            {
+                SetState(SensorHostState.Failed, ex.Message);
+            }
+            if (!Wanted)
+                break;
+            await PauseAsync(pause).ConfigureAwait(false);
+            pause = TimeSpan.FromTicks(Math.Min(pause.Ticks * 2, TimeSpan.FromSeconds(30).Ticks));
+        }
+        lock (_gate)
+            _latest = null;
+        if (State is SensorHostState.Ready or SensorHostState.Starting)
+            SetState(SensorHostState.Idle);
+    }
+
+    /// <summary>Uma vida do helper. <c>true</c> = chegou a ler (a pausa entre tentativas volta ao mínimo).</summary>
+    private async Task<bool> SessionAsync()
+    {
+        SetState(SensorHostState.Starting);
+        if (!SensorHostSetup.StartTask())
+            throw new InvalidOperationException($"A tarefa {SensorHostSetup.TaskPath} não rodou.");
+
+        await using var pipe = new NamedPipeClientStream(".", SensorHostNames.PipeName(SensorHostSetup.User), PipeDirection.InOut,
+            PipeOptions.Asynchronous);
+        using (var connect = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token))
+        {
+            connect.CancelAfter(ConnectTimeout);
+            await pipe.ConnectAsync(connect.Token).ConfigureAwait(false);
+        }
+
+        // O pipe tem que ser do exe de Program Files; qualquer outro processo com este nome é recusado.
+        var server = ProcessIdentity.ServerProcessId(pipe) is { } pid ? ProcessIdentity.ImagePath(pid) : null;
+        if (!ProcessIdentity.SamePath(server, SensorHostNames.InstalledExe))
+            throw new InvalidOperationException($"O pipe do sensor não é do {SensorHostNames.Product} ({server ?? "processo desconhecido"}).");
+
+        using var reader = new StreamReader(pipe, Utf8, false, 256, leaveOpen: true);
+        await using var writer = new StreamWriter(pipe, Utf8, 256, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
+
+        await writer.WriteLineAsync(SensorHostProtocol.HelloRequest()).ConfigureAwait(false);
+        var hello = SensorHostProtocol.ParseHello(await ReadLineAsync(reader).ConfigureAwait(false))
+            ?? throw new InvalidOperationException("O sensor respondeu algo inesperado.");
+        if (hello.Version != SensorHostNames.ProtocolVersion)
+        {
+            SetState(SensorHostState.NeedsUpdate);
+            return false;
+        }
+        switch (hello.Health)
+        {
+            case SensorHostHealth.Ready:
+                break;
+            case SensorHostHealth.NoDriver:
+                SetState(SensorHostState.NoDriver);
+                return false;
+            case SensorHostHealth.NotElevated:
+                SetState(SensorHostState.NotElevated);
+                return false;
+            default:
+                SetState(SensorHostState.NoSensor);
+                return false;
+        }
+
+        SetState(SensorHostState.Ready);
+        while (Wanted)
+        {
+            await writer.WriteLineAsync(SensorHostProtocol.Read).ConfigureAwait(false);
+            var value = SensorHostProtocol.ParseTemperature(await ReadLineAsync(reader).ConfigureAwait(false));
+            lock (_gate)
+            {
+                _latest = value;
+                _latestAt = DateTime.UtcNow;
+            }
+            await Task.Delay(SensorHostProtocol.Heartbeat, _stop.Token).ConfigureAwait(false);
+        }
+        try
+        {
+            await writer.WriteLineAsync(SensorHostProtocol.Bye).ConfigureAwait(false);
+        }
+        catch (IOException)
+        {
+        }
+        return true;
+    }
+
+    private async Task<string> ReadLineAsync(StreamReader reader)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        timeout.CancelAfter(ReplyTimeout);
+        return await reader.ReadLineAsync(timeout.Token).ConfigureAwait(false)
+            ?? throw new IOException("O sensor fechou a conexão.");
+    }
+
+    /// <summary>Espera entre tentativas; <see cref="Retry"/> ou o fim do pedido cortam a espera.</summary>
+    private async Task PauseAsync(TimeSpan delay)
+    {
+        TaskCompletionSource retry;
+        lock (_gate)
+            _retry = retry = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var end = DateTime.UtcNow + delay;
+        while (Wanted && DateTime.UtcNow < end && !retry.Task.IsCompleted)
+        {
+            var step = TimeSpan.FromMilliseconds(Math.Min(500, Math.Max(1, (end - DateTime.UtcNow).TotalMilliseconds)));
+            await Task.WhenAny(retry.Task, Task.Delay(step)).ConfigureAwait(false);
+        }
+    }
+
+    private void SetState(SensorHostState state, string? detail = null)
+    {
+        if (State == state && Detail == detail)
+            return;
+        State = state;
+        Detail = detail;
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>Texto curto para o tile quando não há número para mostrar; <c>null</c> = nada a dizer.</summary>
+    public string? Notice => State switch
+    {
+        SensorHostState.NotInstalled or SensorHostState.NoDriver => "Toque para instalar",
+        SensorHostState.NeedsUpdate => "Toque para atualizar",
+        SensorHostState.Starting when _latest is null => "Ligando o sensor",
+        SensorHostState.NotElevated => "Precisa de admin",
+        SensorHostState.NoSensor => "Sem sensor",
+        SensorHostState.Failed => "Sensor com erro",
+        _ => null,
+    };
+
+    public void Dispose() => _stop.Cancel();
+}
