@@ -1,10 +1,12 @@
+using System.Globalization;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 
 namespace OpenWigiDash.SystemPlugin.Metrics;
 
 /// <summary>
-/// As métricas pelo que o Windows já entrega, sem admin e sem programa de terceiros: PDH, DXGI, D3DKMT e a memória.
+/// As métricas pelo que o Windows já entrega, sem admin e sem programa de terceiros: PDH, DXGI, D3DKMT, a memória e
+/// o IOCTL de temperatura dos discos.
 /// Watts da GPU pela <c>nvml.dll</c> do driver NVIDIA, se ela existir. Ver docs/SYSTEM-INFO.md.
 /// </summary>
 internal sealed class WindowsMetrics : IMetricSource, IDisposable
@@ -37,6 +39,9 @@ internal sealed class WindowsMetrics : IMetricSource, IDisposable
     private IReadOnlyList<(string Instance, double Value)> _received = [];
     private IReadOnlyList<(string Instance, double Value)> _sent = [];
     private readonly HashSet<long> _perfRead = [];
+    private List<DiskInfo> _disks = [];
+    private DateTime _disksAt;
+    private readonly Dictionary<int, IReadOnlyList<int>?> _diskTemps = [];
 
     public bool IsAvailable(MetricKind kind)
     {
@@ -53,6 +58,7 @@ internal sealed class WindowsMetrics : IMetricSource, IDisposable
                 MetricKind.GpuWatts => _nvml.Value?.HasDevices == true,
                 MetricKind.DiskActivity => _pdh!.Has(DiskIdle),
                 MetricKind.NetworkDown or MetricKind.NetworkUp => _pdh!.Has(NetReceived),
+                MetricKind.DiskTemperature => Disks().Count > 0,
                 _ => true,
             };
         }
@@ -78,6 +84,9 @@ internal sealed class WindowsMetrics : IMetricSource, IDisposable
                         .Select(i => new MetricDevice(i, i)).ToList();
                 case MetricKind.Ping:
                     return MetricCatalog.PingHosts;
+                case MetricKind.DiskTemperature:
+                    return Disks().Select(d => new MetricDevice(d.Number.ToString(CultureInfo.InvariantCulture),
+                        $"Disco {d.Number} — {d.Model}")).ToList();
                 default:
                     return [];
             }
@@ -103,6 +112,7 @@ internal sealed class WindowsMetrics : IMetricSource, IDisposable
             _sent = pdh.Values(NetSent);
             _gpuPerf.Clear();
             _perfRead.Clear();
+            _diskTemps.Clear();
         }
     }
 
@@ -136,6 +146,8 @@ internal sealed class WindowsMetrics : IMetricSource, IDisposable
                     return Sum(_received, key.Device);
                 case MetricKind.NetworkUp:
                     return Sum(_sent, key.Device);
+                case MetricKind.DiskTemperature:
+                    return DiskTemp(key.Device, key.Sensor);
                 default:
                     return null;
             }
@@ -180,6 +192,33 @@ internal sealed class WindowsMetrics : IMetricSource, IDisposable
 
     /// <summary>Só o pacote ("RAPL_Package0_PKG"); os núcleos já estão dentro dele e o _Total vem zerado.</summary>
     internal static bool IsPackage(string instance) => instance.EndsWith("_PKG", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Um disco, ou o mais quente de todos quando não há escolha. Cada disco é lido uma vez por ciclo.</summary>
+    private double? DiskTemp(string? device, DiskSensor sensor)
+    {
+        if (device is not null)
+            return int.TryParse(device, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+                ? DiskTemperature.Pick(Sensors(number), sensor)
+                : null;
+        return Disks().Select(d => DiskTemperature.Pick(Sensors(d.Number), sensor)).Max();
+    }
+
+    private IReadOnlyList<int>? Sensors(int disk)
+    {
+        if (!_diskTemps.TryGetValue(disk, out var sensors))
+            _diskTemps[disk] = sensors = DiskTemperature.Read(disk);
+        return sensors;
+    }
+
+    /// <summary>Os discos com temperatura, revistos a cada minuto (um pendrive ou SSD externo pode entrar e sair).</summary>
+    private List<DiskInfo> Disks()
+    {
+        if (DateTime.UtcNow - _disksAt < AdaptersEvery)
+            return _disks;
+        _disksAt = DateTime.UtcNow;
+        _disks = [.. DiskTemperature.List()];
+        return _disks;
+    }
 
     private D3dkmt.PerfData? Perf(long luid)
     {

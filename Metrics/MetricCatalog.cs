@@ -17,6 +17,8 @@ public enum MetricKind
     NetworkUp,
     DiskActivity,
     Ping,
+    /// <summary>Temperatura do SSD (NVMe), pelo IOCTL do Windows. Ver <see cref="DiskTemperature"/>.</summary>
+    DiskTemperature,
 }
 
 /// <summary>Grupo do menu "Monitor", como no System Vitals.</summary>
@@ -60,6 +62,7 @@ public static class MetricCatalog
         new(MetricKind.GpuPercent, MetricGroup.Usage, "GPU — % de uso", "GPU", "%", 0, 100, true, true),
         new(MetricKind.VramPercent, MetricGroup.Usage, "VRAM — % de uso", "VRAM", "%", 0, 100, true, true),
         new(MetricKind.GpuTemperature, MetricGroup.Temperature, "GPU — temperatura", "GPU °C", "°", 0, 120, false, true),
+        new(MetricKind.DiskTemperature, MetricGroup.Temperature, "SSD — temperatura", "SSD °C", "°", 0, 100, false, true),
         new(MetricKind.CpuWatts, MetricGroup.Power, "CPU — watts (RAPL)", "CPU Watt", "W", 0, null, false, false),
         new(MetricKind.GpuPowerPercent, MetricGroup.Power, "GPU — % do limite de energia", "GPU Power", "%", 0, 100, true, true),
         new(MetricKind.GpuWatts, MetricGroup.Power, "GPU — watts (NVIDIA)", "GPU Watt", "W", 0, null, false, true),
@@ -129,4 +132,5 @@ public static class MetricCatalog
 public sealed record MetricDevice(string Id, string Name, string? ShortName = null);
 
 /// <summary>Uma série acompanhada: a métrica e o dispositivo (<c>null</c> = o padrão: todas as placas, o disco mais ocupado, a GPU principal).</summary>
-public readonly record struct MetricKey(MetricKind Kind, string? Device);
+/// <param name="Sensor">Qual sensor do SSD; só conta em <see cref="MetricKind.DiskTemperature"/>.</param>
+public readonly record struct MetricKey(MetricKind Kind, string? Device, DiskSensor Sensor = DiskSensor.Composite);

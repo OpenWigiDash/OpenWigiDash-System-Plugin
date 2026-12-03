@@ -56,6 +56,14 @@
                     <MudRadio Value="NetworkUnit.MegabitsPerSecond" Color="Color.Primary">Mbps</MudRadio>
                 </MudRadioGroup>
             }
+
+            @if (C.Metric == MetricKind.DiskTemperature)
+            {
+                <MudRadioGroup T="DiskSensor" Value="C.DiskSensor" ValueChanged="v => Save(C with { DiskSensor = v })">
+                    <MudRadio Value="DiskSensor.Composite" Color="Color.Primary">Temperatura do SSD (composta)</MudRadio>
+                    <MudRadio Value="DiskSensor.Hottest" Color="Color.Primary">Sensor mais quente</MudRadio>
+                </MudRadioGroup>
+            }
         </MudStack>
     </MudStack>
 
@@ -226,6 +234,7 @@
     private static string DefaultDevice(MetricKind kind) => kind switch
     {
         MetricKind.DiskActivity => "O disco mais ocupado",
+        MetricKind.DiskTemperature => "O disco mais quente",
         MetricKind.NetworkDown or MetricKind.NetworkUp => "Todas as placas de rede",
         _ => "A GPU principal",
     };
@@ -235,6 +244,7 @@
         MetricKind.CpuWatts => "Este PC não publica o consumo do processador (RAPL) para o Windows.",
         MetricKind.GpuWatts => "Precisa de placa NVIDIA (a nvml.dll vem com o driver dela).",
         MetricKind.GpuTemperature or MetricKind.GpuPowerPercent => "O driver da placa não informa isto ao Windows (precisa de WDDM 2.9 ou mais novo).",
+        MetricKind.DiskTemperature => "Nenhum disco deste PC informa a temperatura ao Windows (funciona com SSD NVMe).",
         _ => "O Windows não informa esta métrica neste PC.",
     };
 
