@@ -345,7 +345,7 @@
 
     /// <summary>O que falta: o driver PawnIO (às vezes já instalado por outro programa) é separado do Sensor Host.</summary>
     private static string MissingSensor => OpenWigiDash.SensorHost.PawnIoDriver.InstalledVersion() is { } v && v >= OpenWigiDash.SensorHost.PawnIoDriver.Minimum
-        ? $"O driver PawnIO {v.ToString(3)} já está instalado. Falta o OpenWigiDash Sensor Host: o helper que lê o sensor e a tarefa no Agendador."
+        ? $"O driver PawnIO {v} já está instalado. Falta o OpenWigiDash Sensor Host: o helper que lê o sensor e a tarefa no Agendador."
         : "Faltam o driver PawnIO e o OpenWigiDash Sensor Host (o helper que lê o sensor e a tarefa no Agendador). Um UAC instala os dois.";
 
     private Severity SensorSeverity => SensorHostClient.Shared.State switch
