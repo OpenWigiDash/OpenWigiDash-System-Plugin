@@ -350,3 +350,65 @@ public class SystemInfoRenderTests
         Assert.Equal(198, frame.Size.Width);
     }
 }
+
+public class DiskTemperatureTests
+{
+    /// <summary>Monta um STORAGE_TEMPERATURE_DATA_DESCRIPTOR com estes sensores (°C).</summary>
+    private static byte[] Descriptor(params short[] sensors)
+    {
+        var data = new byte[24 + sensors.Length * 16];
+        BitConverter.GetBytes((short)95).CopyTo(data, 8); // crítica
+        BitConverter.GetBytes((short)90).CopyTo(data, 10); // alerta
+        BitConverter.GetBytes((ushort)sensors.Length).CopyTo(data, 12);
+        for (var i = 0; i < sensors.Length; i++)
+        {
+            BitConverter.GetBytes((ushort)i).CopyTo(data, 24 + i * 16);
+            BitConverter.GetBytes(sensors[i]).CopyTo(data, 24 + i * 16 + 2);
+        }
+        return data;
+    }
+
+    [Fact]
+    public void ReadsSensorsLikeTheFanxiang()
+    {
+        // O que o Fanxiang S500PRO do Victor devolveu: composta 41, sensores 41 e 48.
+        var sensors = DiskTemperature.Parse(Descriptor(41, 41, 48));
+
+        Assert.Equal(new[] { 41, 41, 48 }, sensors);
+        Assert.Equal((double?)41, DiskTemperature.Pick(sensors, DiskSensor.Composite));
+        Assert.Equal((double?)48, DiskTemperature.Pick(sensors, DiskSensor.Hottest));
+    }
+
+    [Fact]
+    public void IgnoresMissingSensors()
+    {
+        Assert.Null(DiskTemperature.Parse(Descriptor()));
+        Assert.Null(DiskTemperature.Parse(Descriptor(0, -273)));
+        Assert.Null(DiskTemperature.Parse(new byte[10]));
+        Assert.Equal(new[] { 46 }, DiskTemperature.Parse(Descriptor(46, 0)));
+        Assert.Null(DiskTemperature.Pick(null, DiskSensor.Hottest));
+    }
+
+    [Fact]
+    public void ReadsModelFromDeviceDescriptor()
+    {
+        var data = new byte[64];
+        BitConverter.GetBytes(40u).CopyTo(data, 16);
+        System.Text.Encoding.ASCII.GetBytes("ADATA SX8100NP  ").CopyTo(data, 40);
+
+        Assert.Equal("ADATA SX8100NP", DiskTemperature.Model(data));
+        Assert.Null(DiskTemperature.Model(new byte[64]));
+    }
+
+    [Fact]
+    public void SensorIsPartOfTheKeyOnlyForDiskTemperature()
+    {
+        var composite = new SystemInfoConfig { Metric = MetricKind.DiskTemperature, Device = "1" };
+        var hottest = composite with { DiskSensor = DiskSensor.Hottest };
+
+        Assert.NotEqual(composite.Key, hottest.Key);
+        Assert.Equal(DiskSensor.Hottest, hottest.Key.Sensor);
+        Assert.Equal(new SystemInfoConfig().Key, new SystemInfoConfig { DiskSensor = DiskSensor.Hottest }.Key);
+        Assert.Equal("SSD °C", MetricCatalog.DefaultTitle(MetricKind.DiskTemperature, NetworkUnit.MegabytesPerSecond, "1"));
+    }
+}
