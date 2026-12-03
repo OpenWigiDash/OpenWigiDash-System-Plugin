@@ -209,6 +209,10 @@ No PC do Victor (Gigabyte B450M AORUS ELITE, Ryzen 7 5700X), sem admin:
 
 Decisão do Victor: **sem temperatura do CPU** no System Info, para não depender de programa de terceiros.
 
+**Revista em 3/12/2026:** a temperatura do CPU entra, pelo OpenWigiDash Sensor Host (LibreHardwareMonitorLib +
+driver PawnIO), instalado sob demanda com um UAC e chamado por uma tarefa agendada sem gatilho. Nada fica rodando
+quando o widget não está na tela. Ver [SENSOR-HOST.md](SENSOR-HOST.md).
+
 ## Temperatura do SSD (3/12/2026)
 
 Diferente do CPU, o SSD NVMe entrega a temperatura a um usuário comum. Teste no PC do Victor, sem admin:

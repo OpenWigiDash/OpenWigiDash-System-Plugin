@@ -11,6 +11,7 @@ namespace OpenWigiDash.SystemPlugin.Rendering;
 /// <summary>O que o tile do System Info mostra.</summary>
 /// <param name="Values">Histórico na unidade mostrada, do mais velho ao mais novo; <c>null</c> = sem leitura naquele ponto.</param>
 /// <param name="Max">Topo do gráfico; <c>null</c> = automático pelo maior valor visível.</param>
+/// <param name="Notice">Aviso pequeno no rodapé (ex.: "Toque para instalar"); <c>null</c> = nenhum.</param>
 internal sealed record SparkVisual(
     SystemInfoConfig Config,
     string Title,
@@ -19,7 +20,8 @@ internal sealed record SparkVisual(
     IReadOnlyList<double?> Values,
     double Min,
     double? Max,
-    bool Alert = false);
+    bool Alert = false,
+    string? Notice = null);
 
 /// <summary>
 /// Desenha o tile como o System Vitals do Stream Deck: título em cima, valor grande no meio com a unidade em
@@ -66,6 +68,13 @@ internal static class SparklineRenderer
         var unit = config.ShowUnit ? visual.Unit : "";
         DrawText(g, size, visual.Value, unit, config.UnitSuperscript && unit != "°", valueEm, h * 0.56f,
             TileColor.Parse(config.ValueColor) ?? Color.White, config.ValueOutline ? background : null, h * 20f / Reference * 1.4f);
+
+        if (!string.IsNullOrWhiteSpace(visual.Notice))
+        {
+            // O DrawText já encolhe até caber na largura (o Mini é estreito).
+            DrawText(g, size, visual.Notice, null, false, h * 0.11f, h * 0.86f, TileColor.Parse(config.TitleColor) ?? Color.White,
+                config.TitleOutline ? background : null, h * 8f / Reference * 1.4f);
+        }
         return bitmap;
     }
 
