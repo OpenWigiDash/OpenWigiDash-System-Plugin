@@ -20,7 +20,8 @@ internal static class SensorHostNames
     public const string ManagerExeName = "OpenWigiDashManager.exe";
 
     /// <summary>Muda quando a conversa pelo pipe muda; versão diferente = "atualizar o sensor".</summary>
-    public const int ProtocolVersion = 1;
+    /// <summary>3: uma tarefa e um helper (SYSTEM) para todas as contas do PC; as tarefas por usuário saem.</summary>
+    public const int ProtocolVersion = 3;
 
     /// <summary>
     /// <c>C:\Program Files\OpenWigiDash\SensorHost</c>, ao lado de Service, Manager e Widgets do instalador. Precisa
@@ -32,17 +33,19 @@ internal static class SensorHostNames
 
     public static string InstalledExe => Path.Combine(InstallDirectory, ExeName);
 
-    /// <summary>Uma tarefa por usuário do Windows: "Sensor Host (victo)".</summary>
-    public static string TaskName(SecurityIdentifier user) => $"Sensor Host ({AccountName(user)})";
-
-    /// <summary>Caminho completo: <c>\OpenWigiDash\Sensor Host (victo)</c>.</summary>
-    public static string TaskPath(SecurityIdentifier user) => TaskFolder + @"\" + TaskName(user);
-
     /// <summary>
-    /// <c>\\.\pipe\OpenWigiDash.SensorHost.&lt;SID&gt;</c>, no padrão do <c>OpenWigiDash.v1</c> do serviço. O SID no nome
-    /// separa os usuários do PC; quem pode abrir é a ACL do pipe (só o próprio usuário).
+    /// Uma tarefa para o PC inteiro: quem instala (um admin, uma vez) deixa a temperatura pronta para todas as contas.
     /// </summary>
-    public static string PipeName(SecurityIdentifier user) => "OpenWigiDash.SensorHost." + user.Value;
+    public const string TaskName = "Sensor Host";
+
+    /// <summary>Caminho completo: <c>\OpenWigiDash\Sensor Host</c>.</summary>
+    public const string TaskPath = TaskFolder + @"\" + TaskName;
+
+    /// <summary>As tarefas por usuário da versão 2 ("Sensor Host (victo)"), que a instalação apaga.</summary>
+    public const string LegacyTaskPrefix = "Sensor Host (";
+
+    /// <summary><c>\\.\pipe\OpenWigiDash.SensorHost</c>, no padrão do <c>OpenWigiDash.v1</c> do serviço.</summary>
+    public const string PipeName = "OpenWigiDash.SensorHost";
 
     /// <summary>Nome da conta sem o domínio ("victo"); o SID se o Windows não traduzir.</summary>
     internal static string AccountName(SecurityIdentifier user)

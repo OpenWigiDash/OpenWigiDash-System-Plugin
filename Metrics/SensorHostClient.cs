@@ -1,4 +1,5 @@
 using System.IO.Pipes;
+using System.Security.Principal;
 using System.Text;
 using OpenWigiDash.SensorHost;
 
@@ -121,18 +122,17 @@ internal sealed class SensorHostClient : IDisposable
         if (!SensorHostSetup.StartTask())
             throw new InvalidOperationException($"A tarefa {SensorHostSetup.TaskPath} não rodou.");
 
-        await using var pipe = new NamedPipeClientStream(".", SensorHostNames.PipeName(SensorHostSetup.User), PipeDirection.InOut,
-            PipeOptions.Asynchronous);
+        // Identification: o helper (SYSTEM) pode saber quem somos, mas não agir em nosso nome.
+        await using var pipe = new NamedPipeClientStream(".", SensorHostNames.PipeName, PipeDirection.InOut,
+            PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
         using (var connect = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token))
         {
             connect.CancelAfter(ConnectTimeout);
             await pipe.ConnectAsync(connect.Token).ConfigureAwait(false);
         }
 
-        // O pipe tem que ser do exe de Program Files; qualquer outro processo com este nome é recusado.
-        var server = ProcessIdentity.ServerProcessId(pipe) is { } pid ? ProcessIdentity.ImagePath(pid) : null;
-        if (!ProcessIdentity.SamePath(server, SensorHostNames.InstalledExe))
-            throw new InvalidOperationException($"O pipe do sensor não é do {SensorHostNames.Product} ({server ?? "processo desconhecido"}).");
+        if (!IsTrustedServer(pipe, out var why))
+            throw new InvalidOperationException($"O pipe do sensor não é do {SensorHostNames.Product} ({why}).");
 
         using var reader = new StreamReader(pipe, Utf8, false, 256, leaveOpen: true);
         await using var writer = new StreamWriter(pipe, Utf8, 256, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
@@ -179,6 +179,37 @@ internal sealed class SensorHostClient : IDisposable
         catch (IOException)
         {
         }
+        return true;
+    }
+
+    /// <summary>
+    /// O pipe tem que ser do helper que roda como SYSTEM: o dono do pipe é o SYSTEM ou os Administradores, coisa que um
+    /// programa comum não consegue forjar. Se o Windows deixar ver o exe do outro lado, ele tem que ser o de Program Files.
+    /// </summary>
+    private static bool IsTrustedServer(NamedPipeClientStream pipe, out string why)
+    {
+        SecurityIdentifier? owner;
+        try
+        {
+            owner = pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or IOException)
+        {
+            why = "dono do pipe ilegível: " + ex.Message;
+            return false;
+        }
+        if (owner is null || !(owner.IsWellKnown(WellKnownSidType.LocalSystemSid) || owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid)))
+        {
+            why = "dono do pipe: " + (owner?.Value ?? "desconhecido");
+            return false;
+        }
+        var image = ProcessIdentity.ServerProcessId(pipe) is { } pid ? ProcessIdentity.ImagePath(pid) : null;
+        if (image is not null && !ProcessIdentity.SamePath(image, SensorHostNames.InstalledExe))
+        {
+            why = image;
+            return false;
+        }
+        why = "";
         return true;
     }
 

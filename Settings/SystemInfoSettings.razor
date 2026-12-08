@@ -43,8 +43,9 @@
                 <MudText Typo="Typo.caption" Color="Color.Secondary">
                     O Windows não entrega a temperatura do processador a um programa comum. O OpenWigiDash Sensor Host lê o
                     sensor pelo driver PawnIO (o mesmo do LibreHardwareMonitor). A instalação pede o UAC uma vez: instala o
-                    PawnIO, se faltar, e cria a tarefa "@SensorHostSetup.TaskPath" no Agendador de Tarefas, sem gatilho. Ela só
-                    roda enquanto este widget está na tela e fecha sozinha.
+                    PawnIO, se faltar, e cria a tarefa "@SensorHostSetup.TaskPath" no Agendador de Tarefas, sem gatilho, para todas as contas deste PC. Ela só
+                    roda enquanto este widget está na tela e fecha sozinha. Numa conta sem admin, o UAC pede a senha de um
+                    administrador; depois disso, as outras contas não precisam instalar de novo.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_sensorBusy" OnClick="InstallSensor"
@@ -348,7 +349,7 @@
         SensorHostState.NeedsUpdate => "O sensor instalado é de outra versão do plugin. Reinstale para atualizar.",
         SensorHostState.NoDriver => "O driver PawnIO não está instalado (ou pede reiniciar o Windows).",
         SensorHostState.NotElevated => "A tarefa rodou sem permissão de administrador. A conta do Windows precisa ser administradora.",
-        SensorHostState.NoSensor => "O sensor deste processador não foi encontrado. Detalhes em %LOCALAPPDATA%\\OpenWigiDash\\logs\\sensor-host.log.",
+        SensorHostState.NoSensor => "O sensor deste processador não foi encontrado. Detalhes em %ProgramData%\\OpenWigiDash\\logs\\sensor-host.log.",
         SensorHostState.Failed => "O sensor não respondeu: " + SensorHostClient.Shared.Detail,
         _ => SensorInstalled ? "Sensor instalado; liga quando o widget está na tela." : MissingSensor,
     };

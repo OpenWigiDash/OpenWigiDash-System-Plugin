@@ -25,11 +25,11 @@ internal static class SensorHostSetup
         Path.Combine(Path.GetDirectoryName(typeof(SensorHostSetup).Assembly.Location) ?? AppContext.BaseDirectory, "SensorHost",
             SensorHostNames.ExeName);
 
-    public static string TaskPath => SensorHostNames.TaskPath(User);
+    public static string TaskPath => SensorHostNames.TaskPath;
 
     public static bool IsBusy => Busy.CurrentCount == 0;
 
-    /// <summary>O exe está em Program Files e a tarefa deste usuário existe. Guarda a resposta por alguns segundos.</summary>
+    /// <summary>O exe está em Program Files e a tarefa do PC existe. Guarda a resposta por alguns segundos.</summary>
     public static bool IsInstalled()
     {
         if (_installed is { } cached && DateTime.UtcNow - cached.At < InstalledCacheFor)
@@ -91,8 +91,8 @@ internal static class SensorHostSetup
 
     internal static SensorSetupResult Describe(string command, SensorSetupExit code) => code switch
     {
-        SensorSetupExit.Ok when command == "uninstall" => new(true, false, "Sensor removido. O driver PawnIO continua instalado."),
-        SensorSetupExit.Ok => new(true, false, "Sensor de temperatura instalado."),
+        SensorSetupExit.Ok when command == "uninstall" => new(true, false, "Sensor removido deste PC, para todas as contas. O driver PawnIO continua instalado."),
+        SensorSetupExit.Ok => new(true, false, "Sensor de temperatura instalado para todas as contas deste PC."),
         SensorSetupExit.RebootRequired => new(true, true, "Sensor instalado. O PawnIO pede para reiniciar o Windows antes da primeira leitura."),
         SensorSetupExit.NotElevated => new(false, false, "O instalador não recebeu permissão de administrador."),
         SensorSetupExit.CopyFailed => new(false, false, $"Não deu para copiar o sensor para {SensorHostNames.InstallDirectory}."),
@@ -100,7 +100,7 @@ internal static class SensorHostSetup
         SensorSetupExit.PawnIoChecksumMismatch => new(false, false, "O instalador do PawnIO baixado não confere com o esperado; nada foi instalado."),
         SensorSetupExit.PawnIoInstallFailed => new(false, false, "O instalador do PawnIO falhou."),
         SensorSetupExit.TaskFailed => new(false, false, "Não deu para criar a tarefa no Agendador de Tarefas."),
-        _ => new(false, false, $"O instalador do sensor saiu com o código {(int)code}. Detalhes em %LOCALAPPDATA%\\OpenWigiDash\\logs\\sensor-host.log."),
+        _ => new(false, false, $"O instalador do sensor saiu com o código {(int)code}. Detalhes em %ProgramData%\\OpenWigiDash\\logs\\sensor-host.log."),
     };
 
     private static int Schtasks(params string[] args)

@@ -1,4 +1,3 @@
-using System.Security.Principal;
 using OpenWigi.Sdk;
 using OpenWigiDash.SensorHost;
 using OpenWigiDash.SystemPlugin.Metrics;
@@ -13,7 +12,7 @@ public class SensorHostTests
     [Fact]
     public void ProtocolRoundTrips()
     {
-        Assert.Equal("HELLO 1", SensorHostProtocol.HelloRequest());
+        Assert.Equal("HELLO 3", SensorHostProtocol.HelloRequest());
         foreach (var health in Enum.GetValues<SensorHostHealth>())
         {
             var hello = SensorHostProtocol.ParseHello(SensorHostProtocol.HelloReply(health));
@@ -47,9 +46,9 @@ public class SensorHostTests
     [Fact]
     public void NamesFollowTheBrand()
     {
-        var sid = new SecurityIdentifier("S-1-5-21-1000000000-2000000000-3000000000-1001");
-        Assert.Equal("OpenWigiDash.SensorHost." + sid.Value, SensorHostNames.PipeName(sid));
-        Assert.StartsWith(@"\OpenWigiDash\Sensor Host (", SensorHostNames.TaskPath(sid));
+        Assert.Equal("OpenWigiDash.SensorHost", SensorHostNames.PipeName);
+        Assert.Equal(@"\OpenWigiDash\Sensor Host", SensorHostNames.TaskPath);
+        Assert.StartsWith(SensorHostNames.LegacyTaskPrefix, "Sensor Host (victo)");
         Assert.EndsWith(Path.Combine("OpenWigiDash", "SensorHost", "OpenWigiDash.SensorHost.exe"), SensorHostNames.InstalledExe);
         Assert.Equal(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             Path.GetDirectoryName(Path.GetDirectoryName(SensorHostNames.InstallDirectory)));

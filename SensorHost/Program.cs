@@ -3,12 +3,12 @@ using System.Security.Principal;
 namespace OpenWigiDash.SensorHost;
 
 /// <summary>
-/// <c>OpenWigiDash.SensorHost.exe [serve]</c>: o que a tarefa agendada roda. Abre o pipe, lê a temperatura enquanto
-/// o plugin pedir e sai sozinho.<br/>
-/// <c>OpenWigiDash.SensorHost.exe install --user &lt;SID&gt;</c>: o passo único com UAC. Copia o helper para Program
-/// Files, instala o PawnIO se faltar e registra a tarefa.<br/>
-/// <c>OpenWigiDash.SensorHost.exe uninstall --user &lt;SID&gt;</c>: tira a tarefa e a pasta (o PawnIO fica, ele é
-/// compartilhado com outros programas).
+/// <c>OpenWigiDash.SensorHost.exe serve</c>: o que a tarefa agendada roda (como SYSTEM). Abre o pipe, lê a temperatura
+/// para o Manager de qualquer conta do PC enquanto houver conexão e sai sozinho.<br/>
+/// <c>OpenWigiDash.SensorHost.exe install --user &lt;SID&gt;</c>: o passo único com UAC, para o PC inteiro. Copia o helper
+/// para Program Files, instala o PawnIO se faltar e registra a tarefa.<br/>
+/// <c>OpenWigiDash.SensorHost.exe uninstall --user &lt;SID&gt;</c>: tira a tarefa e a pasta, para todas as contas (o PawnIO
+/// fica, ele é compartilhado com outros programas).
 /// </summary>
 internal static class Program
 {
@@ -37,8 +37,8 @@ internal static class Program
     }
 
     /// <summary>
-    /// O usuário dono da tarefa. Vem do plugin porque, numa conta padrão, o UAC pede a senha de outra conta, e o
-    /// processo elevado roda como ela; sem o argumento, usa a conta atual.
+    /// Quem pediu a instalação, só para o log. Vem do plugin porque, numa conta padrão, o UAC pede a senha de outra
+    /// conta, e o processo elevado roda como ela; sem o argumento, usa a conta atual.
     /// </summary>
     private static SecurityIdentifier? User(string[] args)
     {
