@@ -3,7 +3,7 @@ using System.Security.Principal;
 namespace OpenWigiDash.SensorHost;
 
 /// <summary>
-/// <c>OpenWigiDash.SensorHost.exe [serve]</c>: o que a tarefa agendada roda. Abre o pipe, lê a temperatura enquanto
+/// <c>OpenWigiDash.SensorHost.exe serve --user &lt;SID&gt;</c>: o que a tarefa agendada roda (como SYSTEM), para esse usuário. Abre o pipe, lê a temperatura enquanto
 /// o plugin pedir e sai sozinho.<br/>
 /// <c>OpenWigiDash.SensorHost.exe install --user &lt;SID&gt;</c>: o passo único com UAC. Copia o helper para Program
 /// Files, instala o PawnIO se faltar e registra a tarefa.<br/>
@@ -19,7 +19,9 @@ internal static class Program
         {
             return command switch
             {
-                "serve" => await SensorPipeServer.RunAsync().ConfigureAwait(false),
+                "serve" => User(args) is { } client
+                    ? await SensorPipeServer.RunAsync(client).ConfigureAwait(false)
+                    : (int)SensorSetupExit.BadArguments,
                 "install" => User(args) is { } user
                     ? (int)await SensorHostInstaller.InstallAsync(user).ConfigureAwait(false)
                     : (int)SensorSetupExit.BadArguments,

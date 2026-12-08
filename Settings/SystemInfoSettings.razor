@@ -348,7 +348,7 @@
         SensorHostState.NeedsUpdate => "O sensor instalado é de outra versão do plugin. Reinstale para atualizar.",
         SensorHostState.NoDriver => "O driver PawnIO não está instalado (ou pede reiniciar o Windows).",
         SensorHostState.NotElevated => "A tarefa rodou sem permissão de administrador. A conta do Windows precisa ser administradora.",
-        SensorHostState.NoSensor => "O sensor deste processador não foi encontrado. Detalhes em %LOCALAPPDATA%\\OpenWigiDash\\logs\\sensor-host.log.",
+        SensorHostState.NoSensor => "O sensor deste processador não foi encontrado. Detalhes em %ProgramData%\\OpenWigiDash\\logs\\sensor-host.log.",
         SensorHostState.Failed => "O sensor não respondeu: " + SensorHostClient.Shared.Detail,
         _ => SensorInstalled ? "Sensor instalado; liga quando o widget está na tela." : MissingSensor,
     };

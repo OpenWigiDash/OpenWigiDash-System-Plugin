@@ -13,7 +13,7 @@ public class SensorHostTests
     [Fact]
     public void ProtocolRoundTrips()
     {
-        Assert.Equal("HELLO 1", SensorHostProtocol.HelloRequest());
+        Assert.Equal("HELLO 2", SensorHostProtocol.HelloRequest());
         foreach (var health in Enum.GetValues<SensorHostHealth>())
         {
             var hello = SensorHostProtocol.ParseHello(SensorHostProtocol.HelloReply(health));

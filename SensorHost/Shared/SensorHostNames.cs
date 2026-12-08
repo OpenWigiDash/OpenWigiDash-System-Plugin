@@ -20,7 +20,8 @@ internal static class SensorHostNames
     public const string ManagerExeName = "OpenWigiDashManager.exe";
 
     /// <summary>Muda quando a conversa pelo pipe muda; versão diferente = "atualizar o sensor".</summary>
-    public const int ProtocolVersion = 1;
+    /// <summary>2: o helper roda como SYSTEM (funciona em conta sem admin); a tarefa da versão 1 precisa ser refeita.</summary>
+    public const int ProtocolVersion = 2;
 
     /// <summary>
     /// <c>C:\Program Files\OpenWigiDash\SensorHost</c>, ao lado de Service, Manager e Widgets do instalador. Precisa

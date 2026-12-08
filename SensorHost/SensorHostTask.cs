@@ -7,15 +7,18 @@ using System.Xml.Linq;
 namespace OpenWigiDash.SensorHost;
 
 /// <summary>
-/// A tarefa <c>\OpenWigiDash\Sensor Host (usuário)</c>: roda o helper com "privilégios mais altos" e <b>sem gatilho</b>.
+/// A tarefa <c>\OpenWigiDash\Sensor Host (usuário)</c>: roda o helper como <b>SYSTEM</b> e <b>sem gatilho</b>.
 /// Não sobe no boot nem em horário nenhum; só quando o plugin pede (<c>schtasks /run</c>), e aí sem UAC, porque a
-/// permissão foi dada uma vez, no registro.
+/// permissão foi dada uma vez, no registro. Roda como SYSTEM, e não como o usuário com "privilégios mais altos",
+/// porque numa conta sem admin o "mais alto" é o token comum, e o PawnIO não abre. O usuário só pode disparar a
+/// tarefa (ACL), e o helper só atende esse usuário (argumento <c>--user</c> e o dono do processo do outro lado do pipe).
 /// </summary>
 internal static class SensorHostTask
 {
     private const string Ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
     private const int CreateOrUpdate = 6;
-    private const int LogonInteractiveToken = 3;
+    private const int LogonServiceAccount = 5;
+    private const string LocalSystem = "S-1-5-18";
 
     public const string Description =
         "Lê a temperatura do processador para o widget System Info do OpenWigiDash. Sem gatilho: só roda enquanto o " +
@@ -36,8 +39,7 @@ internal static class SensorHostTask
             new XElement(ns + "Triggers"),
             new XElement(ns + "Principals",
                 new XElement(ns + "Principal", new XAttribute("id", "Author"),
-                    new XElement(ns + "UserId", user.Value),
-                    new XElement(ns + "LogonType", "InteractiveToken"),
+                    new XElement(ns + "UserId", LocalSystem),
                     new XElement(ns + "RunLevel", "HighestAvailable"))),
             new XElement(ns + "Settings",
                 new XElement(ns + "MultipleInstancesPolicy", "IgnoreNew"),
@@ -59,7 +61,7 @@ internal static class SensorHostTask
             new XElement(ns + "Actions", new XAttribute("Context", "Author"),
                 new XElement(ns + "Exec",
                     new XElement(ns + "Command", exe),
-                    new XElement(ns + "Arguments", "serve"),
+                    new XElement(ns + "Arguments", $"serve --user {user.Value}"),
                     new XElement(ns + "WorkingDirectory", Path.GetDirectoryName(exe)))));
         return new XDeclaration("1.0", "UTF-16", null) + Environment.NewLine + task;
     }
@@ -83,8 +85,8 @@ internal static class SensorHostTask
             {
                 folder = root.CreateFolder(SensorHostNames.TaskFolder.TrimStart('\\'), Type.Missing);
             }
-            folder.RegisterTask(SensorHostNames.TaskName(user), xml, CreateOrUpdate, Type.Missing, Type.Missing,
-                LogonInteractiveToken, Sddl(user));
+            folder.RegisterTask(SensorHostNames.TaskName(user), xml, CreateOrUpdate, LocalSystem, Type.Missing,
+                LogonServiceAccount, Sddl(user));
             return;
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException

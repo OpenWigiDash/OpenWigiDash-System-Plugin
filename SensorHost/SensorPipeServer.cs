@@ -14,13 +14,11 @@ internal static class SensorPipeServer
 {
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
-    public static async Task<int> RunAsync()
+    /// <param name="user">O usuário atendido: o pipe tem o SID dele no nome e só ele abre.</param>
+    public static async Task<int> RunAsync(SecurityIdentifier user)
     {
-        using var identity = WindowsIdentity.GetCurrent();
-        var user = identity.User!;
-
-        // Uma instância por usuário e sessão; a tarefa já ignora disparos repetidos, isto cobre quem rodar o exe à mão.
-        using var single = new Mutex(true, @"Local\OpenWigiDash.SensorHost." + user.Value, out var first);
+        // Uma instância por usuário; a tarefa já ignora disparos repetidos, isto cobre quem rodar o exe à mão.
+        using var single = new Mutex(true, @"Global\OpenWigiDash.SensorHost." + user.Value, out var first);
         if (!first)
             return 0;
 
@@ -50,7 +48,7 @@ internal static class SensorPipeServer
                 return 0; // Ninguém conectou: o plugin desistiu ou já saiu.
             }
 
-            if (!IsTrustedClient(pipe, out var reason))
+            if (!IsTrustedClient(pipe, user, out var reason))
             {
                 SensorHostLog.Write($"Cliente recusado: {reason}");
                 return 0;
@@ -75,17 +73,34 @@ internal static class SensorPipeServer
         return security;
     }
 
-    /// <summary>O outro lado tem que ser o Manager, na mesma sessão do Windows que este helper.</summary>
-    private static bool IsTrustedClient(NamedPipeServerStream pipe, out string reason)
+    /// <summary>
+    /// O outro lado tem que ser o Manager rodando como o usuário da tarefa. O helper roda como SYSTEM na sessão 0, então
+    /// a sessão não serve de prova: vale a conta do cliente, vista pelo Windows (identificação pelo pipe).
+    /// </summary>
+    private static bool IsTrustedClient(NamedPipeServerStream pipe, SecurityIdentifier user, out string reason)
     {
         if (ProcessIdentity.ClientProcessId(pipe) is not { } pid)
         {
             reason = "sem o id do processo cliente";
             return false;
         }
-        if (ProcessIdentity.SessionOf(pid) is not { } session || session != ProcessIdentity.SessionOf(Environment.ProcessId))
+        SecurityIdentifier? client = null;
+        try
         {
-            reason = $"processo {pid} de outra sessão";
+            pipe.RunAsClient(() =>
+            {
+                using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
+                client = identity.User;
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            reason = $"conta do processo {pid} ilegível ({ex.Message})";
+            return false;
+        }
+        if (client != user)
+        {
+            reason = $"processo {pid} é de outra conta ({client?.Value ?? "desconhecida"})";
             return false;
         }
         var image = ProcessIdentity.ImagePath(pid);

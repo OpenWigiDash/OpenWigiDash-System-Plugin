@@ -100,7 +100,7 @@ internal static class SensorHostSetup
         SensorSetupExit.PawnIoChecksumMismatch => new(false, false, "O instalador do PawnIO baixado não confere com o esperado; nada foi instalado."),
         SensorSetupExit.PawnIoInstallFailed => new(false, false, "O instalador do PawnIO falhou."),
         SensorSetupExit.TaskFailed => new(false, false, "Não deu para criar a tarefa no Agendador de Tarefas."),
-        _ => new(false, false, $"O instalador do sensor saiu com o código {(int)code}. Detalhes em %LOCALAPPDATA%\\OpenWigiDash\\logs\\sensor-host.log."),
+        _ => new(false, false, $"O instalador do sensor saiu com o código {(int)code}. Detalhes em %ProgramData%\\OpenWigiDash\\logs\\sensor-host.log."),
     };
 
     private static int Schtasks(params string[] args)

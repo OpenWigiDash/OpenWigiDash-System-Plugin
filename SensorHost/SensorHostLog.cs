@@ -1,8 +1,9 @@
 namespace OpenWigiDash.SensorHost;
 
 /// <summary>
-/// Log curto em <c>%LOCALAPPDATA%\OpenWigiDash\logs\sensor-host.log</c>, a pasta de logs do Manager. O helper roda
-/// sem janela; é por aqui que se descobre por que ele não subiu.
+/// Log curto em <c>%ProgramData%\OpenWigiDash\logs\sensor-host.log</c>. Um lugar só para a instalação (que roda como o
+/// administrador do UAC) e para o helper (que roda como SYSTEM). O helper roda sem janela; é por aqui que se descobre
+/// por que ele não subiu.
 /// </summary>
 internal static class SensorHostLog
 {
@@ -10,7 +11,7 @@ internal static class SensorHostLog
     private static readonly object Gate = new();
 
     public static string FilePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenWigiDash", "logs", "sensor-host.log");
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OpenWigiDash", "logs", "sensor-host.log");
 
     public static void Write(string message)
     {

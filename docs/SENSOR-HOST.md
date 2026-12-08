@@ -22,7 +22,7 @@ registradores do processador, que só um driver de kernel lê. O caminho escolhi
 | Pasta instalada | `C:\Program Files\OpenWigiDash\SensorHost\`, ao lado de `Service`, `Manager` e `Widgets` do instalador |
 | Tarefa agendada | `\OpenWigiDash\Sensor Host (<usuário>)`, na pasta própria "OpenWigiDash" do Agendador de Tarefas |
 | Named pipe | `\\.\pipe\OpenWigiDash.SensorHost.<SID do usuário>`, no padrão do `OpenWigiDash.v1` do serviço |
-| Log | `%LOCALAPPDATA%\OpenWigiDash\logs\sensor-host.log` |
+| Log | `%ProgramData%\OpenWigiDash\logs\sensor-host.log` |
 | Classes no plugin | `SensorHostClient` (conexão e leituras), `SensorHostSetup` (instalar, remover, disparar a tarefa) |
 | Classes no helper | `SensorPipeServer`, `CpuThermometer`, `SensorHostInstaller`, `SensorHostTask` |
 | Compartilhado | `SensorHost/Shared/`: `SensorHostNames`, `SensorHostProtocol`, `PawnIoDriver`, `ProcessIdentity`, `CpuSensorPicker` |
@@ -43,7 +43,9 @@ O plugin roda a cópia do helper que vem no pacote (`SensorHost\` dentro da past
    e `InstallerSuccessCodes`). O instalador não vai no pacote porque a licença dele não permite redistribuir.
 3. Registra a tarefa (COM do Agendador; `schtasks /create /xml` se o COM falhar):
    - **sem gatilho**: não roda no boot nem em horário nenhum;
-   - "executar com privilégios mais altos" (`HighestAvailable`), só quando o usuário está logado (`InteractiveToken`);
+   - roda como **SYSTEM**, com `serve --user <SID>`: o helper atende só esse usuário. Até a versão 2 do protocolo
+     (8/12/2026) rodava como o próprio usuário com "privilégios mais altos", mas numa conta sem admin isso é o token
+     comum, e o PawnIO não abre (o tile ficava em "Precisa de admin");
    - ACL da tarefa: administradores e sistema com controle total, o usuário com leitura e execução (é o que deixa o
      `schtasks /run` sem UAC);
    - uma instância por vez, sem limite de tempo (o helper sai sozinho), roda na bateria.
@@ -97,7 +99,7 @@ Quando o widget volta para a tela, o plugin dispara a tarefa de novo.
 | Lendo | a temperatura | "Sensor ligado e lendo a temperatura." |
 | Helper de outra versão do protocolo | "Toque para atualizar" | "Reinstalar o sensor" |
 | PawnIO ausente | "Toque para instalar" | Erro, com o botão |
-| Conta sem admin | "Precisa de admin" | Erro |
+| Helper sem admin (não acontece com a tarefa como SYSTEM) | "Precisa de admin" | Erro |
 | Processador sem sensor conhecido | "Sem sensor" | Erro, com o log |
 
 ## Pacote
