@@ -6,101 +6,142 @@ using System.Text;
 namespace OpenWigiDash.SensorHost;
 
 /// <summary>
-/// O modo <c>serve</c>: um pipe, um cliente, e fim. Sai quando o plugin fecha o pipe (widget fora da tela, Manager
-/// fechado ou morto), quando pede <c>BYE</c>, ou quando passa <see cref="SensorHostProtocol.IdleTimeout"/> sem pedido.
-/// O plugin roda sem admin e não consegue matar um processo elevado; por isso quem decide sair é o helper.
+/// O modo <c>serve</c>: um helper para o PC inteiro (roda como SYSTEM), que atende o Manager de qualquer conta do
+/// Windows ao mesmo tempo, cada um numa instância do pipe. Uma conexão acaba quando o plugin fecha o pipe (widget fora
+/// da tela, Manager fechado ou morto), pede <c>BYE</c> ou passa <see cref="SensorHostProtocol.IdleTimeout"/> sem pedido.
+/// O helper sai sozinho quando fica <see cref="SensorHostProtocol.ConnectTimeout"/> sem nenhuma conexão. O plugin roda
+/// sem admin e não consegue matar um processo elevado; por isso quem decide sair é o helper.
 /// </summary>
 internal static class SensorPipeServer
 {
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
-    /// <param name="user">O usuário atendido: o pipe tem o SID dele no nome e só ele abre.</param>
-    public static async Task<int> RunAsync(SecurityIdentifier user)
+    private static readonly object Gate = new();
+    private static int _clients;
+    private static DateTime _emptySince = DateTime.UtcNow;
+    private static SensorHostHealth? _health;
+
+    public static async Task<int> RunAsync()
     {
-        // Uma instância por usuário; a tarefa já ignora disparos repetidos, isto cobre quem rodar o exe à mão.
-        using var single = new Mutex(true, @"Global\OpenWigiDash.SensorHost." + user.Value, out var first);
+        // Um helper só; a tarefa já ignora disparos repetidos, isto cobre quem rodar o exe à mão.
+        using var single = new Mutex(true, @"Global\OpenWigiDash.SensorHost", out var first);
         if (!first)
             return 0;
 
-        NamedPipeServerStream pipe;
-        try
+        using var stop = new CancellationTokenSource();
+        using var thermometer = new CpuThermometer();
+        var watchdog = WatchAsync(stop);
+        var sessions = new List<Task>();
+        var firstInstance = true;
+        while (!stop.IsCancellationRequested)
         {
-            // FirstPipeInstance: se outro processo criou um pipe com este nome antes, o helper não sobe (e o plugin
-            // também recusaria aquele, que não é o exe de Program Files).
-            pipe = NamedPipeServerStreamAcl.Create(SensorHostNames.PipeName(user), PipeDirection.InOut, 1,
-                PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 0, 0, Security(user));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            SensorHostLog.Write($"Não deu para criar o pipe: {ex.Message}");
-            return 1;
-        }
-
-        await using (pipe.ConfigureAwait(false))
-        {
+            NamedPipeServerStream pipe;
             try
             {
-                using var wait = new CancellationTokenSource(SensorHostProtocol.ConnectTimeout);
-                await pipe.WaitForConnectionAsync(wait.Token).ConfigureAwait(false);
+                // FirstPipeInstance na primeira: se outro processo criou um pipe com este nome antes, o helper não sobe
+                // (e o plugin também recusaria aquele, cujo dono não é o SYSTEM).
+                pipe = NamedPipeServerStreamAcl.Create(SensorHostNames.PipeName, PipeDirection.InOut,
+                    NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous | (firstInstance ? PipeOptions.FirstPipeInstance : PipeOptions.None), 0, 0, Security());
+                firstInstance = false;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                SensorHostLog.Write($"Não deu para criar o pipe: {ex.Message}");
+                break;
+            }
+            try
+            {
+                await pipe.WaitForConnectionAsync(stop.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
-                return 0; // Ninguém conectou: o plugin desistiu ou já saiu.
+                await pipe.DisposeAsync().ConfigureAwait(false);
+                break;
             }
-
-            if (!IsTrustedClient(pipe, user, out var reason))
-            {
-                SensorHostLog.Write($"Cliente recusado: {reason}");
-                return 0;
-            }
-
-            using var thermometer = new CpuThermometer();
-            await ServeAsync(pipe, thermometer).ConfigureAwait(false);
+            lock (Gate)
+                _clients++;
+            sessions.Add(Task.Run(() => SessionAsync(pipe, thermometer)));
+            sessions.RemoveAll(t => t.IsCompleted);
         }
+        stop.Cancel();
+        await Task.WhenAll(sessions).ConfigureAwait(false);
+        await watchdog.ConfigureAwait(false);
         return 0;
     }
 
+    /// <summary>Encerra o helper quando ninguém está conectado há <see cref="SensorHostProtocol.ConnectTimeout"/>.</summary>
+    private static async Task WatchAsync(CancellationTokenSource stop)
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), stop.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            lock (Gate)
+            {
+                if (_clients == 0 && DateTime.UtcNow - _emptySince > SensorHostProtocol.ConnectTimeout)
+                {
+                    stop.Cancel();
+                    return;
+                }
+            }
+        }
+    }
+
+    private static async Task SessionAsync(NamedPipeServerStream pipe, CpuThermometer thermometer)
+    {
+        try
+        {
+            await using (pipe.ConfigureAwait(false))
+            {
+                if (!IsTrustedClient(pipe, out var reason))
+                {
+                    SensorHostLog.Write($"Cliente recusado: {reason}");
+                    return;
+                }
+                await ServeAsync(pipe, thermometer).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            SensorHostLog.Write($"Conexão terminou com erro: {ex.Message}");
+        }
+        finally
+        {
+            lock (Gate)
+            {
+                if (--_clients == 0)
+                    _emptySince = DateTime.UtcNow;
+            }
+        }
+    }
+
     /// <summary>
-    /// Só o próprio usuário abre o pipe, e nunca pela rede. O dono do objeto num processo elevado é o grupo
-    /// Administradores, então o cliente não pode usar <c>PipeOptions.CurrentUserOnly</c>: ele confere o caminho do exe.
+    /// Qualquer conta que entrou no Windows abre o pipe (a temperatura do CPU não é segredo de ninguém); a rede nunca.
+    /// Quem conversa de fato é conferido em <see cref="IsTrustedClient"/>.
     /// </summary>
-    internal static PipeSecurity Security(SecurityIdentifier user)
+    internal static PipeSecurity Security()
     {
         var security = new PipeSecurity();
-        security.AddAccessRule(new PipeAccessRule(user, PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null),
+            PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
         return security;
     }
 
-    /// <summary>
-    /// O outro lado tem que ser o Manager rodando como o usuário da tarefa. O helper roda como SYSTEM na sessão 0, então
-    /// a sessão não serve de prova: vale a conta do cliente, vista pelo Windows (identificação pelo pipe).
-    /// </summary>
-    private static bool IsTrustedClient(NamedPipeServerStream pipe, SecurityIdentifier user, out string reason)
+    /// <summary>O outro lado tem que ser o OpenWigiDashManager.exe, de qualquer conta do PC.</summary>
+    private static bool IsTrustedClient(NamedPipeServerStream pipe, out string reason)
     {
         if (ProcessIdentity.ClientProcessId(pipe) is not { } pid)
         {
             reason = "sem o id do processo cliente";
-            return false;
-        }
-        SecurityIdentifier? client = null;
-        try
-        {
-            pipe.RunAsClient(() =>
-            {
-                using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
-                client = identity.User;
-            });
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            reason = $"conta do processo {pid} ilegível ({ex.Message})";
-            return false;
-        }
-        if (client != user)
-        {
-            reason = $"processo {pid} é de outra conta ({client?.Value ?? "desconhecida"})";
             return false;
         }
         var image = ProcessIdentity.ImagePath(pid);
@@ -117,7 +158,6 @@ internal static class SensorPipeServer
     {
         using var reader = new StreamReader(pipe, Utf8, false, 256, leaveOpen: true);
         await using var writer = new StreamWriter(pipe, Utf8, 256, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
-        var health = (SensorHostHealth?)null;
 
         while (pipe.IsConnected)
         {
@@ -129,7 +169,7 @@ internal static class SensorPipeServer
             }
             catch (OperationCanceledException)
             {
-                SensorHostLog.Write("Plugin ficou sem pedir leitura; saindo.");
+                SensorHostLog.Write("Plugin ficou sem pedir leitura; fechando a conexão.");
                 return;
             }
             catch (IOException)
@@ -144,11 +184,17 @@ internal static class SensorPipeServer
             switch (command)
             {
                 case SensorHostProtocol.Hello:
-                    health ??= Check(thermometer);
-                    reply = SensorHostProtocol.HelloReply(health.Value);
+                    reply = SensorHostProtocol.HelloReply(Health(thermometer));
                     break;
                 case SensorHostProtocol.Read:
-                    reply = SensorHostProtocol.TemperatureReply(health == SensorHostHealth.Ready ? thermometer.Read() : null);
+                    double? value = null;
+                    if (Health(thermometer) == SensorHostHealth.Ready)
+                    {
+                        // Várias contas ao mesmo tempo: o LibreHardwareMonitor não é thread-safe.
+                        lock (thermometer)
+                            value = thermometer.Read();
+                    }
+                    reply = SensorHostProtocol.TemperatureReply(value);
                     break;
                 case SensorHostProtocol.Bye:
                     return;
@@ -164,6 +210,12 @@ internal static class SensorPipeServer
                 return;
             }
         }
+    }
+
+    private static SensorHostHealth Health(CpuThermometer thermometer)
+    {
+        lock (thermometer)
+            return _health ??= Check(thermometer);
     }
 
     private static SensorHostHealth Check(CpuThermometer thermometer)

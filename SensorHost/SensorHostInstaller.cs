@@ -16,7 +16,7 @@ internal static class SensorHostInstaller
     {
         if (!Program.IsElevated())
             return SensorSetupExit.NotElevated;
-        SensorHostLog.Write($"Instalando para {SensorHostNames.AccountName(user)} ({user.Value}).");
+        SensorHostLog.Write($"Instalando para o PC, a pedido de {SensorHostNames.AccountName(user)} ({user.Value}).");
 
         StopRunningHosts();
         try
@@ -40,7 +40,8 @@ internal static class SensorHostInstaller
 
         try
         {
-            SensorHostTask.Register(user, SensorHostNames.InstalledExe);
+            SensorHostTask.Register(SensorHostNames.InstalledExe);
+            DeleteLegacyTasks();
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException
                                        or System.ComponentModel.Win32Exception)
@@ -49,7 +50,7 @@ internal static class SensorHostInstaller
             return SensorSetupExit.TaskFailed;
         }
 
-        SensorHostLog.Write($"Pronto: {SensorHostNames.TaskPath(user)} → {SensorHostNames.InstalledExe}{(reboot ? " (PawnIO pede reiniciar)" : "")}.");
+        SensorHostLog.Write($"Pronto: {SensorHostNames.TaskPath} → {SensorHostNames.InstalledExe}{(reboot ? " (PawnIO pede reiniciar)" : "")}.");
         return reboot ? SensorSetupExit.RebootRequired : SensorSetupExit.Ok;
     }
 
@@ -58,12 +59,10 @@ internal static class SensorHostInstaller
         if (!Program.IsElevated())
             return SensorSetupExit.NotElevated;
         StopRunningHosts();
-        SensorHostTask.Delete(user);
-
-        // Outros usuários do PC podem ter a própria tarefa apontando para a mesma pasta.
-        var others = Directory.Exists(SensorHostNames.InstallDirectory) && OtherUsersHaveTasks(user);
+        SensorHostTask.Delete(SensorHostNames.TaskPath);
+        DeleteLegacyTasks();
         var running = Path.GetDirectoryName(Environment.ProcessPath);
-        if (!others && !ProcessIdentity.SamePath(running, SensorHostNames.InstallDirectory))
+        if (!ProcessIdentity.SamePath(running, SensorHostNames.InstallDirectory))
         {
             try
             {
@@ -75,7 +74,7 @@ internal static class SensorHostInstaller
                 SensorHostLog.Write($"Pasta não removida: {ex.Message}");
             }
         }
-        SensorHostLog.Write($"Removido para {SensorHostNames.AccountName(user)}. O PawnIO continua instalado.");
+        SensorHostLog.Write($"Removido do PC a pedido de {SensorHostNames.AccountName(user)}. O PawnIO continua instalado.");
         return SensorSetupExit.Ok;
     }
 
@@ -182,9 +181,10 @@ internal static class SensorHostInstaller
         }
     }
 
-    /// <summary>Há outra tarefa "Sensor Host (...)" na pasta do OpenWigiDash, de outro usuário.</summary>
-    private static bool OtherUsersHaveTasks(SecurityIdentifier user)
+    /// <summary>Apaga as tarefas por usuário da versão 2 ("Sensor Host (victo)"): a tarefa agora é uma para o PC.</summary>
+    private static void DeleteLegacyTasks()
     {
+        var legacy = new List<string>();
         try
         {
             var type = Type.GetTypeFromProgID("Schedule.Service", throwOnError: true)!;
@@ -192,18 +192,21 @@ internal static class SensorHostInstaller
             service.Connect();
             dynamic folder = service.GetFolder(SensorHostNames.TaskFolder);
             dynamic tasks = folder.GetTasks(1); // TASK_ENUM_HIDDEN
-            var mine = SensorHostNames.TaskName(user);
             foreach (dynamic task in tasks)
             {
                 string name = task.Name;
-                if (name.StartsWith("Sensor Host (", StringComparison.OrdinalIgnoreCase) && name != mine)
-                    return true;
+                if (name.StartsWith(SensorHostNames.LegacyTaskPrefix, StringComparison.OrdinalIgnoreCase))
+                    legacy.Add(SensorHostNames.TaskFolder + @"\" + name);
             }
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or FileNotFoundException
                                        or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or InvalidCastException)
         {
         }
-        return false;
+        foreach (var path in legacy)
+        {
+            SensorHostTask.Delete(path);
+            SensorHostLog.Write($"Tarefa antiga removida: {path}.");
+        }
     }
 }

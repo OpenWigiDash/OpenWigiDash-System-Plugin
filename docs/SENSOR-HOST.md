@@ -20,8 +20,8 @@ registradores do processador, que só um driver de kernel lê. O caminho escolhi
 | --- | --- |
 | Executável | `OpenWigiDash.SensorHost.exe` (projeto `SensorHost/`, produto "OpenWigiDash Sensor Host") |
 | Pasta instalada | `C:\Program Files\OpenWigiDash\SensorHost\`, ao lado de `Service`, `Manager` e `Widgets` do instalador |
-| Tarefa agendada | `\OpenWigiDash\Sensor Host (<usuário>)`, na pasta própria "OpenWigiDash" do Agendador de Tarefas |
-| Named pipe | `\\.\pipe\OpenWigiDash.SensorHost.<SID do usuário>`, no padrão do `OpenWigiDash.v1` do serviço |
+| Tarefa agendada | `\OpenWigiDash\Sensor Host`, uma para o PC, na pasta própria "OpenWigiDash" do Agendador de Tarefas |
+| Named pipe | `\\.\pipe\OpenWigiDash.SensorHost`, no padrão do `OpenWigiDash.v1` do serviço |
 | Log | `%ProgramData%\OpenWigiDash\logs\sensor-host.log` |
 | Classes no plugin | `SensorHostClient` (conexão e leituras), `SensorHostSetup` (instalar, remover, disparar a tarefa) |
 | Classes no helper | `SensorPipeServer`, `CpuThermometer`, `SensorHostInstaller`, `SensorHostTask` |
@@ -43,20 +43,23 @@ O plugin roda a cópia do helper que vem no pacote (`SensorHost\` dentro da past
    e `InstallerSuccessCodes`). O instalador não vai no pacote porque a licença dele não permite redistribuir.
 3. Registra a tarefa (COM do Agendador; `schtasks /create /xml` se o COM falhar):
    - **sem gatilho**: não roda no boot nem em horário nenhum;
-   - roda como **SYSTEM**, com `serve --user <SID>`: o helper atende só esse usuário. Até a versão 2 do protocolo
-     (8/12/2026) rodava como o próprio usuário com "privilégios mais altos", mas numa conta sem admin isso é o token
-     comum, e o PawnIO não abre (o tile ficava em "Precisa de admin");
-   - ACL da tarefa: administradores e sistema com controle total, o usuário com leitura e execução (é o que deixa o
-     `schtasks /run` sem UAC);
+   - **uma para o PC**, rodando como **SYSTEM**: quem instala uma vez (um admin, ou uma conta sem admin com a senha
+     do admin no UAC) deixa a temperatura pronta para todas as contas, sem UAC nas outras;
+   - ACL da tarefa: administradores e sistema com controle total; usuários autenticados com leitura e execução (é o
+     que deixa o `schtasks /run` sem UAC, e não deixa mudar o exe nem os argumentos);
+   - histórico (8/12/2026, protocolo 3): antes era uma tarefa por usuário, `Sensor Host (<usuário>)`, com
+     "privilégios mais altos". Numa conta sem admin isso falhava duas vezes: cada conta precisava do próprio UAC, e o
+     "mais alto" de quem não é admin é o token comum, com o qual o PawnIO não abre. A instalação nova apaga essas
+     tarefas;
    - uma instância por vez, sem limite de tempo (o helper sai sozinho), roda na bateria.
 
-"Remover o sensor" faz o inverso (`uninstall`): tira a tarefa e a pasta. O PawnIO fica, porque é compartilhado com
+"Remover o sensor" faz o inverso (`uninstall`): tira a tarefa e a pasta, para todas as contas do PC. O PawnIO fica, porque é compartilhado com
 outros programas (LibreHardwareMonitor, FanControl, etc.), como fazem os outros apps que instalam ele.
 
 ## Leitura
 
 1. O coletor do System Info pede a temperatura a cada intervalo (`SensorHostClient.Read`).
-2. Sem conexão, o plugin dispara a tarefa (`schtasks /run /tn "\OpenWigiDash\Sensor Host (<usuário>)"`). O Windows
+2. Sem conexão, o plugin dispara a tarefa (`schtasks /run /tn "\OpenWigiDash\Sensor Host"`). O Windows
    sobe o helper elevado sem UAC.
 3. O helper cria o pipe e o plugin conecta. A conversa é uma linha de texto por mensagem:
 
@@ -70,24 +73,30 @@ outros programas (LibreHardwareMonitor, FanControl, etc.), como fazem os outros 
 
 ## Quando o helper sai
 
-Ninguém mata o processo: o plugin roda sem admin e não consegue. O helper sai sozinho quando:
+Ninguém mata o processo: o plugin roda sem admin e não consegue. Um helper atende o Manager de todas as contas ao
+mesmo tempo, cada uma numa instância do pipe. Uma conexão acaba quando:
 
 - **o pipe fecha**: o plugin fecha quando os pedidos param por 15 s (widget fora da tela, página trocada, tela em
   repouso) ou quando o Manager fecha. Se o Manager morrer, o Windows fecha o pipe junto;
 - **fica 10 s sem pedido** com o pipe aberto (plugin travado);
-- **ninguém conecta** em 20 s depois de iniciado;
 - recebe `BYE`.
+
+O helper sai sozinho quando fica **20 s sem nenhuma conexão** (inclusive logo depois de iniciado).
 
 Quando o widget volta para a tela, o plugin dispara a tarefa de novo.
 
 ## Quem pode falar com quem
 
-- **Pipe:** ACL só com o próprio usuário (leitura e escrita) e o sistema, e negado para a rede. Criado com
-  `FirstPipeInstance`: se outro processo já tiver um pipe com o nome, o helper não sobe.
-- **Helper confere o cliente:** o processo do outro lado tem que ser o `OpenWigiDashManager.exe` da mesma sessão
-  do Windows. Outro processo é recusado e o helper sai.
-- **Plugin confere o servidor:** o processo dono do pipe tem que ser o `OpenWigiDash.SensorHost.exe` de Program
-  Files. Um pipe com o mesmo nome criado por outro programa é recusado.
+- **Pipe:** ACL com usuários autenticados (leitura e escrita) e o sistema, e negado para a rede. A temperatura do
+  CPU não é segredo de nenhuma conta. A primeira instância é criada com `FirstPipeInstance`: se outro processo já
+  tiver um pipe com o nome, o helper não sobe.
+- **Helper confere o cliente:** o processo do outro lado tem que ser um `OpenWigiDashManager.exe`. Outro processo é
+  recusado.
+- **Plugin confere o servidor:** o dono do pipe tem que ser o SYSTEM ou os Administradores, o que um programa comum
+  não forja; e, se o Windows deixar ver o exe do outro lado, ele tem que ser o `OpenWigiDash.SensorHost.exe` de
+  Program Files. Um pipe com o mesmo nome criado por outro programa é recusado. O cliente conecta em nível
+  Identification: o helper sabe quem é, mas não age em nome dele.
+- **Tarefa:** as contas só podem ler e disparar; o exe fica numa pasta onde só administrador escreve.
 - Nada é extraído para o `%TEMP%` do usuário: o helper é self-contained e arquivo único, com as DLLs dentro do exe.
 
 ## Estados no tile e na tela de opções
@@ -114,10 +123,12 @@ não ter o runtime do .NET; por isso o helper leva o próprio. O pacote do plugi
 1. `.\deploy.ps1 -RestartManager`.
 2. System Info → Monitor "CPU — temperatura". O tile mostra "Toque para instalar".
 3. "Instalar o sensor de temperatura": um UAC. Conferir `C:\Program Files\OpenWigiDash\SensorHost\` e a tarefa em
-   Agendador de Tarefas > OpenWigiDash > "Sensor Host (<usuário>)", sem gatilho.
+   Agendador de Tarefas > OpenWigiDash > "Sensor Host", sem gatilho.
 4. O tile mostra a temperatura (comparar com o LibreHardwareMonitor ou o HWiNFO; no Ryzen é o Tctl/Tdie).
 5. Trocar de página: em até ~15 s o `OpenWigiDash.SensorHost.exe` some do Gerenciador de Tarefas. Voltar: ele sobe
    de novo, sem UAC.
 6. Fechar o Manager com o widget na tela: o helper sai na hora.
 7. Reiniciar o Windows: nada do OpenWigiDash Sensor Host no boot (Gerenciador de Tarefas > Inicializar).
 8. "Remover o sensor": a tarefa e a pasta somem; o PawnIO continua em "Aplicativos instalados".
+9. Numa conta sem admin (com o sensor já instalado por outra conta): escolher "CPU — temperatura" lê direto, sem
+   UAC. Com duas contas logadas e o widget nas duas, um `OpenWigiDash.SensorHost.exe` só atende as duas.

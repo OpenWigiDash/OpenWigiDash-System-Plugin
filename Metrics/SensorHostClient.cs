@@ -123,7 +123,7 @@ internal sealed class SensorHostClient : IDisposable
             throw new InvalidOperationException($"A tarefa {SensorHostSetup.TaskPath} não rodou.");
 
         // Identification: o helper (SYSTEM) pode saber quem somos, mas não agir em nosso nome.
-        await using var pipe = new NamedPipeClientStream(".", SensorHostNames.PipeName(SensorHostSetup.User), PipeDirection.InOut,
+        await using var pipe = new NamedPipeClientStream(".", SensorHostNames.PipeName, PipeDirection.InOut,
             PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
         using (var connect = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token))
         {

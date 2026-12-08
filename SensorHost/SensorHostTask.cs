@@ -1,17 +1,16 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Security.Principal;
 using System.Text;
 using System.Xml.Linq;
 
 namespace OpenWigiDash.SensorHost;
 
 /// <summary>
-/// A tarefa <c>\OpenWigiDash\Sensor Host (usuário)</c>: roda o helper como <b>SYSTEM</b> e <b>sem gatilho</b>.
+/// A tarefa <c>\OpenWigiDash\Sensor Host</c>, uma para o PC: roda o helper como <b>SYSTEM</b> e <b>sem gatilho</b>.
 /// Não sobe no boot nem em horário nenhum; só quando o plugin pede (<c>schtasks /run</c>), e aí sem UAC, porque a
 /// permissão foi dada uma vez, no registro. Roda como SYSTEM, e não como o usuário com "privilégios mais altos",
 /// porque numa conta sem admin o "mais alto" é o token comum, e o PawnIO não abre. O usuário só pode disparar a
-/// tarefa (ACL), e o helper só atende esse usuário (argumento <c>--user</c> e o dono do processo do outro lado do pipe).
+/// tarefa (ACL: qualquer conta que entrou no Windows lê e dispara; só admin muda), e o helper só atende o Manager.
 /// </summary>
 internal static class SensorHostTask
 {
@@ -24,18 +23,18 @@ internal static class SensorHostTask
         "Lê a temperatura do processador para o widget System Info do OpenWigiDash. Sem gatilho: só roda enquanto o " +
         "widget está na tela, chamada pelo plugin, e fecha sozinha.";
 
-    /// <summary>Administradores e sistema com controle total; o usuário lê e executa (o <c>schtasks /run</c> sem UAC).</summary>
-    public static string Sddl(SecurityIdentifier user) => $"D:(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;{user.Value})";
+    /// <summary>Administradores e sistema com controle total; usuários autenticados leem e executam (o <c>schtasks /run</c> sem UAC).</summary>
+    public const string Sddl = "D:(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;AU)";
 
-    public static string Xml(SecurityIdentifier user, string exe)
+    public static string Xml(string exe)
     {
         XNamespace ns = Ns;
         var task = new XElement(ns + "Task", new XAttribute("version", "1.4"),
             new XElement(ns + "RegistrationInfo",
                 new XElement(ns + "Author", SensorHostNames.Product),
                 new XElement(ns + "Description", Description),
-                new XElement(ns + "URI", SensorHostNames.TaskPath(user)),
-                new XElement(ns + "SecurityDescriptor", Sddl(user))),
+                new XElement(ns + "URI", SensorHostNames.TaskPath),
+                new XElement(ns + "SecurityDescriptor", Sddl)),
             new XElement(ns + "Triggers"),
             new XElement(ns + "Principals",
                 new XElement(ns + "Principal", new XAttribute("id", "Author"),
@@ -61,15 +60,15 @@ internal static class SensorHostTask
             new XElement(ns + "Actions", new XAttribute("Context", "Author"),
                 new XElement(ns + "Exec",
                     new XElement(ns + "Command", exe),
-                    new XElement(ns + "Arguments", $"serve --user {user.Value}"),
+                    new XElement(ns + "Arguments", "serve"),
                     new XElement(ns + "WorkingDirectory", Path.GetDirectoryName(exe)))));
         return new XDeclaration("1.0", "UTF-16", null) + Environment.NewLine + task;
     }
 
     /// <summary>Registra (ou atualiza) pelo COM do Agendador, que aceita a ACL; se falhar, pelo <c>schtasks /create</c>.</summary>
-    public static void Register(SecurityIdentifier user, string exe)
+    public static void Register(string exe)
     {
-        var xml = Xml(user, exe);
+        var xml = Xml(exe);
         try
         {
             var type = Type.GetTypeFromProgID("Schedule.Service", throwOnError: true)!;
@@ -85,8 +84,8 @@ internal static class SensorHostTask
             {
                 folder = root.CreateFolder(SensorHostNames.TaskFolder.TrimStart('\\'), Type.Missing);
             }
-            folder.RegisterTask(SensorHostNames.TaskName(user), xml, CreateOrUpdate, LocalSystem, Type.Missing,
-                LogonServiceAccount, Sddl(user));
+            folder.RegisterTask(SensorHostNames.TaskName, xml, CreateOrUpdate, LocalSystem, Type.Missing,
+                LogonServiceAccount, Sddl);
             return;
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException
@@ -99,7 +98,7 @@ internal static class SensorHostTask
         File.WriteAllText(file, xml, Encoding.Unicode);
         try
         {
-            var code = Schtasks("/create", "/tn", SensorHostNames.TaskPath(user), "/xml", file, "/f");
+            var code = Schtasks("/create", "/tn", SensorHostNames.TaskPath, "/xml", file, "/f");
             if (code != 0)
                 throw new InvalidOperationException($"schtasks /create saiu com {code}.");
         }
@@ -109,9 +108,9 @@ internal static class SensorHostTask
         }
     }
 
-    public static void Delete(SecurityIdentifier user)
+    public static void Delete(string taskPath)
     {
-        Schtasks("/delete", "/tn", SensorHostNames.TaskPath(user), "/f");
+        Schtasks("/delete", "/tn", taskPath, "/f");
     }
 
     private static int Schtasks(params string[] args)
