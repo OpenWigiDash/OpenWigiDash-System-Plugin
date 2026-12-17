@@ -2,11 +2,16 @@ using System.Text.RegularExpressions;
 
 namespace OpenWigiDash.SystemPlugin.Audio;
 
-/// <summary>Saída (alto-falantes, fones) ou entrada (microfones).</summary>
+/// <summary>Saída (alto-falantes, fones), entrada (microfones) ou as duas juntas.</summary>
 public enum AudioFlow
 {
     Output,
     Input,
+    /// <summary>
+    /// Saída e entrada de uma vez: a lista é de saídas e cada item leva a entrada do par
+    /// (<see cref="AudioDeviceEntry.Input"/>), trocada junto no mesmo toque.
+    /// </summary>
+    Both,
 }
 
 /// <summary>Qual padrão do Windows trocar.</summary>
@@ -39,8 +44,12 @@ public sealed record AudioDevice(string Id, string Name, string Description, str
 /// <summary>Um item da lista do carrossel, como fica salvo na instância.</summary>
 /// <param name="Glyph">Ícone escolhido (<see cref="AudioGlyphs"/>); <c>null</c> = automático pelo nome.</param>
 /// <param name="ImageFileId">Imagem própria importada pelo <c>IWidgetFiles</c>, no lugar do ícone.</param>
+/// <param name="Input">
+/// Só em <see cref="AudioFlow.Both"/>: a entrada que vira padrão junto com esta saída. <c>null</c> = a entrada não muda
+/// neste passo.
+/// </param>
 public sealed record AudioDeviceEntry(string Id, string Name, string Description, string Interface,
-    string? Glyph = null, string? ImageFileId = null)
+    string? Glyph = null, string? ImageFileId = null, AudioDeviceEntry? Input = null)
 {
     public static AudioDeviceEntry From(AudioDevice device) =>
         new(device.Id, device.Name, device.Description, device.Interface);
@@ -82,6 +91,24 @@ public static class DeviceMatcher
         var description = Normalize(entry.Description);
         return active.FirstOrDefault(d => Normalize(d.Interface) == adapter && adapter.Length > 0
             && Normalize(d.Description) == description && description.Length > 0);
+    }
+
+    /// <summary>
+    /// Entrada do mesmo aparelho que a saída (mesmo adaptador, ex.: "Fones de ouvido (JBL Quantum 800)" e
+    /// "Microfone do Headset (JBL Quantum 800)"), para já vir escolhida no par. Com várias no mesmo adaptador
+    /// (microfone e entrada de linha da placa-mãe), fica com a única que é microfone. <c>null</c> se não dá para saber.
+    /// </summary>
+    public static AudioDevice? SuggestInput(AudioDevice output, IReadOnlyList<AudioDevice> inputs)
+    {
+        var adapter = Normalize(output.Interface);
+        if (adapter.Length == 0)
+            return null;
+        var same = inputs.Where(d => d.Active && Normalize(d.Interface) == adapter).ToList();
+        if (same.Count == 1)
+            return same[0];
+        var mics = same.Where(d => d.Name.Contains("micro", StringComparison.OrdinalIgnoreCase)
+            || d.Name.Contains("mic ", StringComparison.OrdinalIgnoreCase)).ToList();
+        return mics.Count == 1 ? mics[0] : null;
     }
 
     /// <summary>Posição na lista do dispositivo padrão de agora, ou -1 se ele não está na lista.</summary>

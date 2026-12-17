@@ -19,9 +19,10 @@ public sealed class AudioDeviceInstance : IWidgetInstance
     internal const string BackgroundKey = "background";
     internal const string FlowBadgeKey = "flowBadge";
 
-    /// <summary>Cores do selo de direção: azul = saída, laranja = entrada.</summary>
+    /// <summary>Cores do selo de direção: azul = saída, laranja = entrada, roxo = as duas.</summary>
     internal static readonly Color OutputBadgeColor = Color.FromArgb(0x3B, 0x82, 0xF6);
     internal static readonly Color InputBadgeColor = Color.FromArgb(0xF0, 0x93, 0x2B);
+    internal static readonly Color BothBadgeColor = Color.FromArgb(0x8B, 0x5C, 0xF6);
 
     private readonly IWidgetContext _context;
     private readonly IAudioPlatform _audio;
@@ -43,12 +44,24 @@ public sealed class AudioDeviceInstance : IWidgetInstance
     public DeviceMatching Matching { get; private set; } = DeviceMatching.Fuzzy;
     public IReadOnlyList<AudioDeviceEntry> Entries => _entries;
 
-    /// <summary>Dispositivos da direção escolhida, ligados primeiro.</summary>
-    public IReadOnlyList<AudioDevice> Devices => _audio.GetDevices(Flow);
+    /// <summary>De que lado são os itens da lista: em <see cref="AudioFlow.Both"/> a lista é de saídas.</summary>
+    public AudioFlow ListFlow => Flow == AudioFlow.Input ? AudioFlow.Input : AudioFlow.Output;
 
-    public string? DefaultId => _audio.GetDefaultId(Flow, Roles);
+    /// <summary>Dispositivos da lista (saída ou entrada), ligados primeiro.</summary>
+    public IReadOnlyList<AudioDevice> Devices => _audio.GetDevices(ListFlow);
+
+    /// <summary>Entradas, para o par de cada saída em <see cref="AudioFlow.Both"/>.</summary>
+    public IReadOnlyList<AudioDevice> InputDevices => _audio.GetDevices(AudioFlow.Input);
+
+    public string? DefaultId => _audio.GetDefaultId(ListFlow, Roles);
+
+    public string? DefaultInputId => _audio.GetDefaultId(AudioFlow.Input, Roles);
 
     public AudioDevice? Resolve(AudioDeviceEntry entry) => DeviceMatcher.Find(entry, Devices, Matching);
+
+    /// <summary>A entrada do par como o Windows mostra agora, ou <c>null</c> (sem par ou não ligada).</summary>
+    public AudioDevice? ResolveInput(AudioDeviceEntry entry) =>
+        entry.Input is { } input ? DeviceMatcher.Find(input, InputDevices, Matching) : null;
 
     public Bitmap? ImageFor(AudioDeviceEntry entry) =>
         entry.ImageFileId is { } id && _images.TryGetValue(id, out var image) ? image : null;
@@ -94,9 +107,12 @@ public sealed class AudioDeviceInstance : IWidgetInstance
 
     public Task SetShowFlowBadgeAsync(bool value) => SaveAsync(FlowBadgeKey, (ShowFlowBadge = value).ToString());
 
-    internal TileBadge? FlowBadge => !ShowFlowBadge ? null
-        : Flow == AudioFlow.Input ? new TileBadge(AudioGlyphs.ByKey("microphone")!.Glyph, InputBadgeColor)
-        : new TileBadge(AudioGlyphs.ByKey("volume")!.Glyph, OutputBadgeColor);
+    internal TileBadge? FlowBadge => !ShowFlowBadge ? null : Flow switch
+    {
+        AudioFlow.Input => new TileBadge(AudioGlyphs.ByKey("microphone")!.Glyph, InputBadgeColor),
+        AudioFlow.Both => new TileBadge(AudioGlyphs.ByKey("headset")!.Glyph, BothBadgeColor),
+        _ => new TileBadge(AudioGlyphs.ByKey("volume")!.Glyph, OutputBadgeColor),
+    };
 
     public Task SetTitleAsync(string title) => SaveAsync(TitleKey, Title = title ?? "");
 
@@ -104,13 +120,51 @@ public sealed class AudioDeviceInstance : IWidgetInstance
     {
         if (flow == Flow)
             return;
+        var sameList = ListFlow == (flow == AudioFlow.Input ? AudioFlow.Input : AudioFlow.Output);
         Flow = flow;
-        // Os dispositivos de saída não servem como entrada: a lista recomeça.
-        foreach (var entry in _entries)
-            await DeleteImageAsync(entry.ImageFileId).ConfigureAwait(false);
-        _entries = [];
+        if (!sameList)
+        {
+            // Os dispositivos de saída não servem como entrada: a lista recomeça.
+            foreach (var entry in _entries)
+                await DeleteImageAsync(entry.ImageFileId).ConfigureAwait(false);
+            _entries = [];
+        }
+        else if (flow == AudioFlow.Both)
+        {
+            // Saída -> Entrada e saída: a lista fica e cada saída ganha a entrada do mesmo aparelho, se houver.
+            _entries = _entries.Select(e => e.Input is null ? e with { Input = SuggestInputFor(e) } : e).ToList();
+        }
+        else
+        {
+            _entries = _entries.Select(e => e with { Input = null }).ToList();
+        }
         await _context.Settings.SetJsonAsync(DevicesKey, _entries).ConfigureAwait(false);
         await SaveAsync(FlowKey, flow.ToString()).ConfigureAwait(false);
+    }
+
+    private AudioDeviceEntry? SuggestInputFor(AudioDeviceEntry entry)
+    {
+        try
+        {
+            var output = Resolve(entry) ?? new AudioDevice(entry.Id, entry.Name, entry.Description, entry.Interface, true);
+            return DeviceMatcher.SuggestInput(output, InputDevices) is { } input ? AudioDeviceEntry.From(input) : null;
+        }
+        catch (Exception ex)
+        {
+            _context.Logger.LogWarning(ex, "Falha ao ler as entradas de áudio.");
+            return null;
+        }
+    }
+
+    /// <summary>Escolhe a entrada que vai junto com a saída do item (<c>null</c> = não muda a entrada).</summary>
+    public Task SetInputAsync(int index, AudioDevice? input)
+    {
+        if (index < 0 || index >= _entries.Count)
+            return Task.CompletedTask;
+        var list = _entries.ToList();
+        list[index] = list[index] with { Input = input is null ? null : AudioDeviceEntry.From(input) };
+        _entries = list;
+        return SaveEntriesAsync();
     }
 
     public Task SetRolesAsync(AudioRoles roles) => SaveAsync(RolesKey, (Roles = roles).ToString());
@@ -121,7 +175,10 @@ public sealed class AudioDeviceInstance : IWidgetInstance
     {
         if (_entries.Any(e => string.Equals(e.Id, device.Id, StringComparison.OrdinalIgnoreCase)))
             return Task.CompletedTask;
-        _entries = [.. _entries, AudioDeviceEntry.From(device)];
+        var entry = AudioDeviceEntry.From(device);
+        if (Flow == AudioFlow.Both)
+            entry = entry with { Input = SuggestInputFor(entry) };
+        _entries = [.. _entries, entry];
         return SaveEntriesAsync();
     }
 
@@ -201,27 +258,27 @@ public sealed class AudioDeviceInstance : IWidgetInstance
         {
             _context.Logger.LogWarning(ex, "Falha ao ler os dispositivos de áudio.");
             return new TileVisual(null, title, false, Dimmed: true, Detail: compact ? null : "Áudio indisponível")
-                { Glyph = AudioGlyphs.For(null, null, Flow).Glyph };
+                { Glyph = AudioGlyphs.For(null, null, ListFlow).Glyph };
         }
 
         if (_entries.Count == 0)
         {
             return new TileVisual(null, title, false, Dimmed: true, Detail: compact ? null : "Escolha os dispositivos")
-                { Glyph = AudioGlyphs.For(null, null, Flow).Glyph };
+                { Glyph = AudioGlyphs.For(null, null, ListFlow).Glyph };
         }
 
         if (DateTime.UtcNow - _failedAt < FailureShown)
         {
             return new TileVisual(null, compact ? "Recusado" : title, false, Dimmed: true,
                 Detail: compact ? null : "O Windows recusou")
-                { Glyph = AudioGlyphs.For(null, null, Flow).Glyph };
+                { Glyph = AudioGlyphs.For(null, null, ListFlow).Glyph };
         }
 
         var index = DeviceMatcher.CurrentIndex(_entries, defaultId, devices, Matching);
         var current = devices.FirstOrDefault(d => string.Equals(d.Id, defaultId, StringComparison.OrdinalIgnoreCase));
         var entry = index >= 0 ? _entries[index] : null;
         var name = current is null ? null : ShortName(current);
-        var glyph = AudioGlyphs.For(entry?.Glyph, entry?.Name ?? current?.Name, Flow);
+        var glyph = AudioGlyphs.For(entry?.Glyph, entry?.Name ?? current?.Name, ListFlow);
         return new TileVisual(entry is null ? null : ImageFor(entry), title ?? (compact ? null : name), false)
         {
             Glyph = glyph.Glyph,
@@ -263,11 +320,24 @@ public sealed class AudioDeviceInstance : IWidgetInstance
 
     private void Switch(int index)
     {
-        if (Resolve(_entries[index]) is { } device)
+        var entry = _entries[index];
+        if (Resolve(entry) is not { } device)
+            return;
+        // Em "Entrada e saída" a entrada é trocada mesmo se a saída for recusada; o erro aparece no tile do mesmo jeito.
+        Exception? refused = null;
+        try
         {
             _audio.SetDefault(device.Id, Roles);
-            _context.RequestRender();
         }
+        catch (Exception ex)
+        {
+            refused = ex;
+        }
+        if (Flow == AudioFlow.Both && ResolveInput(entry) is { } input)
+            _audio.SetDefault(input.Id, Roles);
+        if (refused is not null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(refused);
+        _context.RequestRender();
     }
 
     public async ValueTask OnRemovedAsync(CancellationToken cancellationToken)

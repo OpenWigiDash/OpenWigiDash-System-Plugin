@@ -9,7 +9,7 @@ plugin "System" do Stream Deck.
 | Widget | O que faz |
 | --- | --- |
 | Open Application | Abre um app com o ícone dele. Toque abre (ou traz para a frente, se já está aberto); long-press fecha ou força o fechamento; uma bolinha verde no canto mostra que o app está aberto |
-| Audio Device | Troca a placa de som padrão do Windows (saída ou entrada). Cada toque passa para o próximo de uma lista (carrossel), long-press volta para o primeiro |
+| Audio Device | Troca a placa de som padrão do Windows (saída, entrada ou as duas juntas). Cada toque passa para o próximo de uma lista (carrossel), long-press volta para o primeiro |
 | Execute | Roda um programa (.exe, .bat, .cmd, .ps1, atalho) com argumentos e pasta de execução, ou um comando inline no cmd/PowerShell. O tile fica verde quando dá certo e vermelho quando falha |
 | System Info | Uma métrica do PC (CPU, GPU, RAM, VRAM, rede, disco, ping) com o valor grande e um minigráfico em tempo real, como o System Vitals do Stream Deck. Sem programa de terceiros, a não ser a temperatura do CPU, que instala o OpenWigiDash Sensor Host na primeira vez ([docs/SENSOR-HOST.md](docs/SENSOR-HOST.md)) |
 
@@ -46,7 +46,12 @@ Opções:
 
 ## Audio Device
 
-- **Direção**: saída ou entrada. **Papel**: padrão, comunicações ou os dois.
+- **Trocar**: só a saída, só a entrada, ou entrada e saída. **Papel**: padrão, comunicações ou os dois.
+- **Entrada e saída**: a lista é de saídas e cada uma leva junto uma entrada, trocadas no mesmo toque (ex.: fone do
+  headset + microfone do headset; caixas de som + microfone da webcam). Ao adicionar a saída, a entrada do mesmo
+  aparelho já vem marcada quando dá para saber pelo adaptador; dá para trocar ou deixar "Não mudar a entrada". Quem
+  manda na posição do carrossel é a saída. Mudar de "Só a saída" para "Entrada e saída" mantém a lista e sugere os
+  pares.
 - **Dispositivos**: lista de 2 ou mais; cada toque vai para o próximo ligado, dando a volta. Bolinhas no topo do tile
   mostram qual está em uso.
 - **Reconhecer o dispositivo**: Fuzzy (padrão) acha o headset sem fio mesmo quando o dongle USB muda de porta e o

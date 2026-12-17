@@ -14,10 +14,11 @@
 
     <MudStack Row="true" Spacing="6">
         <div>
-            <MudText Typo="Typo.overline" Color="Color.Secondary">Direção</MudText>
+            <MudText Typo="Typo.overline" Color="Color.Secondary">Trocar</MudText>
             <MudRadioGroup T="AudioFlow" Value="Instance.Flow" ValueChanged="ChangeFlow">
-                <MudRadio Value="AudioFlow.Output" Color="Color.Primary">Saída</MudRadio>
-                <MudRadio Value="AudioFlow.Input" Color="Color.Primary">Entrada</MudRadio>
+                <MudRadio Value="AudioFlow.Output" Color="Color.Primary">Só a saída</MudRadio>
+                <MudRadio Value="AudioFlow.Input" Color="Color.Primary">Só a entrada (microfone)</MudRadio>
+                <MudRadio Value="AudioFlow.Both" Color="Color.Primary">Entrada e saída</MudRadio>
             </MudRadioGroup>
         </div>
         <div>
@@ -31,7 +32,7 @@
     </MudStack>
 
     <MudCheckBox T="bool" Value="Instance.ShowFlowBadge" ValueChanged="v => Instance.SetShowFlowBadgeAsync(v)" Color="Color.Primary">
-        Mostrar no canto se o tile troca a saída (alto-falante azul) ou a entrada (microfone laranja)
+        Mostrar no canto se o tile troca a saída (alto-falante azul), a entrada (microfone laranja) ou as duas (headset roxo)
     </MudCheckBox>
 
     <MudSelect T="DeviceMatching" Value="Instance.Matching" ValueChanged="v => Instance.SetMatchingAsync(v)"
@@ -43,6 +44,13 @@
 
     <div>
         <MudText Typo="Typo.overline" Color="Color.Secondary">Dispositivos (cada toque passa para o próximo; long-press volta ao primeiro)</MudText>
+        @if (Instance.Flow == AudioFlow.Both)
+        {
+            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                A lista é de saídas; cada uma leva junto a entrada escolhida embaixo dela. Ao adicionar, a entrada do
+                mesmo aparelho (ex.: o microfone do headset) já vem marcada, quando o Windows deixa saber qual é.
+            </MudText>
+        }
         @if (Instance.Entries.Count == 0)
         {
             <MudText Typo="Typo.body2" Color="Color.Secondary">Nenhum ainda. Adicione dois ou mais abaixo.</MudText>
@@ -56,7 +64,7 @@
             <MudPaper Outlined="true" Class="pa-2 my-1">
                 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
                     <span style="width:28px;text-align:center;flex:none">
-                        <GlyphView Option="@AudioGlyphs.For(entry.Glyph, entry.Name, Instance.Flow)" Background="var(--mud-palette-surface)" />
+                        <GlyphView Option="@AudioGlyphs.For(entry.Glyph, entry.Name, Instance.ListFlow)" Background="var(--mud-palette-surface)" />
                     </span>
                     <MudStack Spacing="0" Style="flex:1;min-width:0">
                         <MudText Typo="Typo.body2" Style="font-weight:600">@(index + 1). @entry.Name</MudText>
@@ -77,6 +85,26 @@
                     <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Disabled="@(index == Instance.Entries.Count - 1)" OnClick="() => Instance.MoveAsync(index, 1)" aria-label="Descer" />
                     <MudIconButton Icon="@Icons.Material.Filled.Delete" OnClick="() => Instance.RemoveAsync(index)" aria-label="Tirar da lista" />
                 </MudStack>
+                @if (Instance.Flow == AudioFlow.Both)
+                {
+                    var input = Instance.ResolveInput(entry);
+                    var inputInUse = input is not null && string.Equals(input.Id, _defaultInputId, StringComparison.OrdinalIgnoreCase);
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-2" Style="padding-left:36px">
+                        <MudSelect T="string" Value="@(entry.Input?.Id ?? "")" ValueChanged="v => SelectInput(index, v)"
+                                   Label="Entrada junto" Variant="Variant.Outlined" Dense="true" Style="min-width:300px"
+                                   HelperText="@InputStatus(entry, input, inputInUse)">
+                            <MudSelectItem Value="@("")">Não mudar a entrada</MudSelectItem>
+                            @if (entry.Input is { } saved && !SafeInputs().Any(d => string.Equals(d.Id, saved.Id, StringComparison.OrdinalIgnoreCase)))
+                            {
+                                <MudSelectItem Value="@saved.Id">@(saved.Name + " (não encontrado agora)")</MudSelectItem>
+                            }
+                            @foreach (var option in SafeInputs())
+                            {
+                                <MudSelectItem Value="@option.Id">@(option.Name + (option.Active ? "" : " (desconectado)"))</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudStack>
+                }
             </MudPaper>
         }
     </div>
@@ -100,6 +128,7 @@
 @code {
     private string? _toAdd;
     private string? _defaultId;
+    private string? _defaultInputId;
     private string? _error;
     private async Task OpenPicker(int index)
     {
@@ -110,7 +139,7 @@
         {
             { d => d.Current, entry.Glyph },
             { d => d.DeviceName, entry.Name },
-            { d => d.Flow, Instance.Flow },
+            { d => d.Flow, Instance.ListFlow },
         };
         var dialog = await Dialogs.ShowAsync<GlyphPickerDialog>("Ícone de " + entry.Name, parameters,
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true, CloseButton = true });
@@ -141,16 +170,49 @@
         }
     }
 
+    private IReadOnlyList<AudioDevice> SafeInputs()
+    {
+        try
+        {
+            return Instance.InputDevices;
+        }
+        catch (Exception ex)
+        {
+            _error = "Não deu para ler as entradas de áudio: " + ex.Message;
+            return [];
+        }
+    }
+
     private void Refresh()
     {
         try
         {
             _defaultId = Instance.DefaultId;
+            _defaultInputId = Instance.Flow == AudioFlow.Both ? Instance.DefaultInputId : null;
         }
         catch
         {
             _defaultId = null;
+            _defaultInputId = null;
         }
+    }
+
+    private static string InputStatus(AudioDeviceEntry entry, AudioDevice? input, bool inUse) =>
+        entry.Input is null ? "Só a saída troca neste passo."
+        : input is null ? "Não encontrado agora: só a saída troca."
+        : inUse ? "Em uso agora"
+        : input.Id == entry.Input.Id ? "Ligado"
+        : $"Ligado como \"{input.Name}\"";
+
+    private async Task SelectInput(int index, string? id)
+    {
+        if (string.IsNullOrEmpty(id))
+        {
+            await Instance.SetInputAsync(index, null);
+            return;
+        }
+        if (SafeInputs().FirstOrDefault(d => d.Id == id) is { } device)
+            await Instance.SetInputAsync(index, device);
     }
 
     private async Task ChangeFlow(AudioFlow flow)
