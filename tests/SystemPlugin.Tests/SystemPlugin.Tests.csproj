@@ -16,6 +16,8 @@
     <!-- O plugin não leva SDK nem MudBlazor (vêm do host); nos testes eles precisam estar na pasta. -->
     <PackageReference Include="OpenWigiDash.Sdk" Version="3.0.0-preview.1" />
     <PackageReference Include="MudBlazor" Version="9.11.0" />
+    <!-- O MudBlazor 9.11 puxa o 10.0.1, com falha de segurança (GHSA-rqwp-67g9-2w53, NU1903 vira erro aqui). -->
+    <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>

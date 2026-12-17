@@ -8,7 +8,7 @@ using OpenWigiDash.SystemPlugin.Widgets;
 namespace OpenWigiDash.SystemPlugin.Widgets;
 
 /// <summary>
-/// Placa de som: troca o dispositivo padrão do Windows (saída ou entrada). Cada toque passa para o próximo de uma
+/// Placa de som: troca o dispositivo padrão do Windows (saída, entrada ou as duas juntas). Cada toque passa para o próximo de uma
 /// lista (carrossel; com dois é um toggle), long-press volta para o primeiro.
 /// </summary>
 public sealed class AudioDeviceWidget : IWidget
@@ -25,7 +25,7 @@ public sealed class AudioDeviceWidget : IWidget
         Version = typeof(AudioDeviceWidget).Assembly.GetName().Version ?? new Version(1, 0, 0),
         Author = "Victor Perez",
         Website = OpenApplicationWidget.Website,
-        Description = "Troca a placa de som padrão do Windows (saída ou entrada), passando por uma lista de dispositivos.",
+        Description = "Troca a placa de som padrão do Windows (saída, entrada ou as duas juntas), passando por uma lista de dispositivos.",
         SupportedSizes = [WidgetSize.Mini, WidgetSize.Small],
     };
 

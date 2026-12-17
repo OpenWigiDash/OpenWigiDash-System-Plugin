@@ -305,3 +305,147 @@ public class IconLibraryTests
         Assert.Contains(OpenWigiDash.SystemPlugin.Icons.IconLibrary.Search(null, "webcam"), i => i.Key == "webcam-mic");
     }
 }
+
+public class AudioBothFlowsTests
+{
+    private static readonly AudioDevice Monitor = new("spk", "AC10 (NVIDIA High Definition Audio)", "AC10", "NVIDIA High Definition Audio", true);
+    private static readonly AudioDevice HeadsetOut = new("jbl-out", "Fones de ouvido (2- JBL Quantum 800)", "Fones de ouvido", "2- JBL Quantum 800", true);
+    private static readonly AudioDevice HeadsetMic = new("jbl-mic", "Microfone do Headset (2- JBL Quantum 800)", "Microfone do Headset", "2- JBL Quantum 800", true);
+    private static readonly AudioDevice Webcam = new("cam", "Microfone (HD Pro Webcam C920)", "Microfone", "HD Pro Webcam C920", true);
+
+    private sealed class TwoSidedAudio : IAudioPlatform
+    {
+        public List<AudioDevice> Output { get; } = [Monitor, HeadsetOut];
+        public List<AudioDevice> Input { get; } = [Webcam, HeadsetMic];
+        public string OutputDefault { get; set; } = Monitor.Id;
+        public string InputDefault { get; set; } = Webcam.Id;
+        public string? Refuse { get; set; }
+
+        public IReadOnlyList<AudioDevice> GetDevices(AudioFlow flow) => flow == AudioFlow.Input ? Input : Output;
+        public string? GetDefaultId(AudioFlow flow, AudioRoles roles) => flow == AudioFlow.Input ? InputDefault : OutputDefault;
+
+        public void SetDefault(string deviceId, AudioRoles roles)
+        {
+            if (deviceId == Refuse)
+                throw new System.Runtime.InteropServices.COMException("recusado", unchecked((int)0x80004005));
+            if (Input.Any(d => d.Id == deviceId))
+                InputDefault = deviceId;
+            else
+                OutputDefault = deviceId;
+        }
+
+        public event Action? Changed { add { } remove { } }
+    }
+
+    private static TouchEvent Tap => new(TouchKind.Tap, 5, 5, TimeSpan.FromMilliseconds(60));
+    private static TouchEvent Hold => new(TouchKind.LongPress, 5, 5, TimeSpan.FromMilliseconds(600), 1);
+
+    [Fact]
+    public void SuggestsTheMicrophoneOfTheSameAdapter()
+    {
+        Assert.Equal(HeadsetMic, DeviceMatcher.SuggestInput(HeadsetOut, [Webcam, HeadsetMic]));
+        Assert.Null(DeviceMatcher.SuggestInput(Monitor, [Webcam, HeadsetMic]));
+
+        var speakers = new AudioDevice("rtk", "Alto-falantes (Realtek(R) Audio)", "Alto-falantes", "Realtek(R) Audio", true);
+        var mic = new AudioDevice("rtk-mic", "Microfone (Realtek(R) Audio)", "Microfone", "Realtek(R) Audio", true);
+        var line = new AudioDevice("rtk-line", "Entrada de linha (Realtek(R) Audio)", "Entrada de linha", "Realtek(R) Audio", true);
+        Assert.Equal(mic, DeviceMatcher.SuggestInput(speakers, [line, mic]));
+    }
+
+    [Fact]
+    public async Task TapSwitchesOutputAndInputTogether()
+    {
+        var audio = new TwoSidedAudio();
+        var instance = new AudioDeviceInstance(new FakeContext(WidgetSize.Small), audio);
+        await instance.SetFlowAsync(AudioFlow.Both);
+        await instance.AddDeviceAsync(Monitor);
+        await instance.AddDeviceAsync(HeadsetOut);
+        await instance.SetInputAsync(0, Webcam);
+
+        Assert.Equal(HeadsetMic.Id, instance.Entries[1].Input!.Id);
+
+        await instance.OnTouchAsync(Tap, default);
+        Assert.Equal(HeadsetOut.Id, audio.OutputDefault);
+        Assert.Equal(HeadsetMic.Id, audio.InputDefault);
+
+        await instance.OnTouchAsync(Tap, default);
+        Assert.Equal(Monitor.Id, audio.OutputDefault);
+        Assert.Equal(Webcam.Id, audio.InputDefault);
+
+        await instance.OnTouchAsync(Tap, default);
+        await instance.OnTouchAsync(Hold, default);
+        Assert.Equal(Monitor.Id, audio.OutputDefault);
+        Assert.Equal(Webcam.Id, audio.InputDefault);
+    }
+
+    [Fact]
+    public async Task StepWithoutInputKeepsTheMicrophone()
+    {
+        var audio = new TwoSidedAudio { InputDefault = HeadsetMic.Id };
+        var instance = new AudioDeviceInstance(new FakeContext(WidgetSize.Small), audio);
+        await instance.SetFlowAsync(AudioFlow.Both);
+        await instance.AddDeviceAsync(Monitor);
+        await instance.AddDeviceAsync(HeadsetOut);
+        await instance.SetInputAsync(1, null);
+
+        await instance.OnTouchAsync(Tap, default);
+
+        Assert.Equal(HeadsetOut.Id, audio.OutputDefault);
+        Assert.Equal(HeadsetMic.Id, audio.InputDefault);
+    }
+
+    [Fact]
+    public async Task InputStillSwitchesWhenOutputIsRefused()
+    {
+        var audio = new TwoSidedAudio { Refuse = HeadsetOut.Id };
+        var instance = new AudioDeviceInstance(new FakeContext(WidgetSize.Small), audio);
+        await instance.SetFlowAsync(AudioFlow.Both);
+        await instance.AddDeviceAsync(Monitor);
+        await instance.AddDeviceAsync(HeadsetOut);
+
+        await instance.OnTouchAsync(Tap, default);
+
+        Assert.Equal(Monitor.Id, audio.OutputDefault);
+        Assert.Equal(HeadsetMic.Id, audio.InputDefault);
+        Assert.Equal("O Windows recusou", instance.CurrentVisual().Detail);
+    }
+
+    [Fact]
+    public async Task OutputListIsKeptWhenSwitchingToBothAndBack()
+    {
+        var audio = new TwoSidedAudio();
+        var context = new FakeContext(WidgetSize.Small);
+        var instance = new AudioDeviceInstance(context, audio);
+        await instance.AddDeviceAsync(Monitor);
+        await instance.AddDeviceAsync(HeadsetOut);
+
+        await instance.SetFlowAsync(AudioFlow.Both);
+        Assert.Equal(2, instance.Entries.Count);
+        Assert.Null(instance.Entries[0].Input);
+        Assert.Equal(HeadsetMic.Id, instance.Entries[1].Input!.Id);
+
+        var reloaded = new AudioDeviceInstance(context, audio);
+        await reloaded.LoadSettingsAsync(default);
+        Assert.Equal(AudioFlow.Both, reloaded.Flow);
+        Assert.Equal(HeadsetMic.Id, reloaded.Entries[1].Input!.Id);
+        Assert.Equal(HeadsetMic, reloaded.ResolveInput(reloaded.Entries[1]));
+
+        await reloaded.SetFlowAsync(AudioFlow.Output);
+        Assert.Equal(2, reloaded.Entries.Count);
+        Assert.All(reloaded.Entries, e => Assert.Null(e.Input));
+
+        await reloaded.SetFlowAsync(AudioFlow.Input);
+        Assert.Empty(reloaded.Entries);
+    }
+
+    [Fact]
+    public async Task BadgeShowsBoth()
+    {
+        var instance = new AudioDeviceInstance(new FakeContext(WidgetSize.Small), new TwoSidedAudio());
+        await instance.SetShowFlowBadgeAsync(true);
+        await instance.SetFlowAsync(AudioFlow.Both);
+
+        Assert.Equal(AudioDeviceInstance.BothBadgeColor, instance.CurrentVisual().Badge!.Color);
+        Assert.Equal(AudioGlyphs.ByKey("headset")!.Glyph, instance.CurrentVisual().Badge!.Glyph);
+    }
+}
