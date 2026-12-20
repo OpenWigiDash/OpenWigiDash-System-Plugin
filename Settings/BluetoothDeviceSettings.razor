@@ -1,0 +1,116 @@
+@using OpenWigiDash.SystemPlugin.Bluetooth
+@using OpenWigiDash.SystemPlugin.Icons
+@inherits WidgetSettingsComponent<BluetoothDeviceInstance>
+@implements IDisposable
+@inject IDialogService Dialogs
+
+@* Bluetooth Device: escolhe um aparelho pareado; título, ícone e cor; estado e botão para testar. *@
+<MudStack Spacing="4">
+    <MudSelect T="string" Value="@SelectedAddress" ValueChanged="Select" Label="Aparelho" Variant="Variant.Outlined"
+               HelperText="Aparelhos pareados no Windows. Para parear um novo, use as Configurações do Bluetooth.">
+        @if (Instance.Address is not null && !_devices.Any(d => d.Address == Instance.Address))
+        {
+            <MudSelectItem Value="@SelectedAddress">@(Instance.DeviceName) (não pareado agora)</MudSelectItem>
+        }
+        @foreach (var device in _devices)
+        {
+            <MudSelectItem Value="@device.AddressText">@device.Name@(device.Connected ? " · conectado" : "")</MudSelectItem>
+        }
+    </MudSelect>
+
+    @if (Instance.Device is { } current)
+    {
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudText Typo="Typo.body2">
+                @(Instance.Busy ? "Trocando..." : current.Connected ? "Conectado agora" : "Desconectado")
+            </MudText>
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@Instance.Busy"
+                       OnClick="() => Instance.ToggleAsync()">@(current.Connected ? "Desconectar" : "Conectar")</MudButton>
+        </MudStack>
+        @if (!current.IsAudio)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true">
+                Este aparelho não é fone nem caixa: para desconectar, o widget desliga os serviços dele no Windows (como
+                se fosse "desativar"), e conectar religa. Funciona com a maioria, mas depende do aparelho.
+            </MudAlert>
+        }
+    }
+
+    <MudTextField T="string" Value="@Instance.Title" ValueChanged="v => Instance.SetTitleAsync(v)" Label="Título"
+                  Variant="Variant.Outlined" Immediate="false" Clearable="true"
+                  HelperText="Vazio = mostra o nome do aparelho (no Small)." />
+
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+        <span style="width:28px;text-align:center;flex:none">
+            <GlyphView Option="@Instance.Icon" Background="var(--mud-palette-surface)" />
+        </span>
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="OpenPicker">Ícone…</MudButton>
+    </MudStack>
+
+    <BackgroundColorField Value="@Instance.Background" ValueChanged="v => Instance.SetBackgroundAsync(v)" />
+
+    <MudText Typo="Typo.caption" Color="Color.Secondary">
+        Toque conecta ou desconecta; com o Bluetooth desligado, liga antes. A bolinha verde no canto mostra que está
+        conectado e o relógio azul, que está tentando (fones às vezes levam até uns 20 s para responder).
+    </MudText>
+    @if (_error is not null)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Error">@_error</MudText>
+    }
+</MudStack>
+
+@code {
+    private IReadOnlyList<BluetoothDevice> _devices = [];
+    private string? _error;
+
+    private string? SelectedAddress => Instance.Address is { } address ? BluetoothDevice.FormatAddress(address) : null;
+
+    protected override void OnInitialized()
+    {
+        Instance.Changed += OnChanged;
+        Load();
+    }
+
+    private void Load()
+    {
+        try
+        {
+            _devices = Instance.PairedDevices;
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _devices = [];
+            _error = "Não deu para ler os aparelhos Bluetooth: " + ex.Message;
+        }
+    }
+
+    private async Task Select(string? address)
+    {
+        if (_devices.FirstOrDefault(d => d.AddressText == address) is { } device)
+            await Instance.SetDeviceAsync(device);
+    }
+
+    private async Task OpenPicker()
+    {
+        var parameters = new DialogParameters<GlyphPickerDialog>
+        {
+            { d => d.Current, Instance.Glyph },
+            { d => d.Automatic, Instance.AutomaticIcon },
+            { d => d.Hint, "O automático vem do tipo do aparelho (fone, celular, teclado, controle...)." },
+        };
+        var dialog = await Dialogs.ShowAsync<GlyphPickerDialog>("Ícone", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true, CloseButton = true });
+        if (await dialog.Result is not { Canceled: false, Data: string key })
+            return;
+        await Instance.SetGlyphAsync(key.Length == 0 ? null : key);
+    }
+
+    private void OnChanged()
+    {
+        Load();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => Instance.Changed -= OnChanged;
+}
