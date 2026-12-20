@@ -1,0 +1,31 @@
+@using OpenWigiDash.SystemPlugin.Bluetooth
+@inherits WidgetSettingsComponent<BluetoothRadioInstance>
+@implements IDisposable
+
+@* Bluetooth Radio: só título e cor; o estado e um botão para testar o toque. *@
+<MudStack Spacing="4">
+    <MudTextField T="string" Value="@Instance.Title" ValueChanged="v => Instance.SetTitleAsync(v)" Label="Título"
+                  Variant="Variant.Outlined" Immediate="false" Clearable="true"
+                  HelperText="Vazio = mostra &quot;Ligado&quot; ou &quot;Desligado&quot; (no Small)." />
+
+    <BackgroundColorField Value="@Instance.Background" ValueChanged="v => Instance.SetBackgroundAsync(v)" />
+
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+        <MudText Typo="Typo.body2">
+            Bluetooth agora: <b>@(Instance.State switch { RadioState.On => "ligado", RadioState.Off => "desligado", _ => "sem adaptador" })</b>
+        </MudText>
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(Instance.State == RadioState.Unavailable)"
+                   OnClick="() => Instance.ToggleAsync()">@(Instance.State == RadioState.On ? "Desligar" : "Ligar")</MudButton>
+    </MudStack>
+    <MudText Typo="Typo.caption" Color="Color.Secondary">
+        Toque liga ou desliga, como a chave da Central de Ações. A bolinha verde no canto mostra que está ligado.
+    </MudText>
+</MudStack>
+
+@code {
+    protected override void OnInitialized() => Instance.Changed += OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Instance.Changed -= OnChanged;
+}

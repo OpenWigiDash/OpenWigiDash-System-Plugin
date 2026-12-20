@@ -12,6 +12,8 @@ plugin "System" do Stream Deck.
 | Audio Device | Troca a placa de som padrão do Windows (saída, entrada ou as duas juntas). Cada toque passa para o próximo de uma lista (carrossel), long-press volta para o primeiro |
 | Execute | Roda um programa (.exe, .bat, .cmd, .ps1, atalho) com argumentos e pasta de execução, ou um comando inline no cmd/PowerShell. O tile fica verde quando dá certo e vermelho quando falha |
 | System Info | Uma métrica do PC (CPU, GPU, RAM, VRAM, rede, disco, ping) com o valor grande e um minigráfico em tempo real, como o System Vitals do Stream Deck. Sem programa de terceiros, a não ser a temperatura do CPU, que instala o OpenWigiDash Sensor Host na primeira vez ([docs/SENSOR-HOST.md](docs/SENSOR-HOST.md)) |
+| Bluetooth Radio | Liga e desliga o Bluetooth do PC, como a chave da Central de Ações. Bolinha verde = ligado |
+| Bluetooth Device | Conecta e desconecta um aparelho pareado (fone, caixa, controle...). Bolinha verde = conectado; com o Bluetooth desligado, liga antes ([Bluetooth](#bluetooth)) |
 
 Tamanhos: Mini (meia célula) e Small (o 1x1 da grade antiga). O System Info também tem Wide e Large.
 
@@ -121,3 +123,16 @@ dotnet test tests/SystemPlugin.Tests
 Para compilar contra o SDK do repo do Manager clonado ao lado: `-p:UseLocalOpenWigiSdk=true`.
 
 Publicação: workflow **Release Widget** (`release.yml`) na `main`, com a versão sem o "v".
+
+## Bluetooth
+
+Tudo sem admin e sem programa de terceiros.
+
+- **Bluetooth Radio**: usa a API de rádios do Windows (`Windows.Devices.Radios`), a mesma da Central de Ações. Leva
+  cerca de meio segundo.
+- **Bluetooth Device**: a lista é a dos aparelhos clássicos pareados no Windows (para parear um novo, use as
+  Configurações). Fones, headsets e caixas conectam e desconectam pelo mesmo pedido que o "Conectar" das
+  Configurações faz ao driver de áudio. O fone às vezes ignora o primeiro pedido, então o widget tenta até 4 vezes
+  (relógio azul no tile enquanto isso, uns 5 a 20 s). Os outros aparelhos (controle, teclado, celular) desconectam
+  desligando os serviços deles no Windows; conectar religa. Funciona com a maioria, mas depende do aparelho.
+- Aparelhos só Bluetooth LE (mouse, por exemplo) não aparecem: o Windows decide sozinho quando eles conectam.
