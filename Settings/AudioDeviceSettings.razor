@@ -12,7 +12,7 @@
 
     <BackgroundColorField Value="@Instance.Background" ValueChanged="v => Instance.SetBackgroundAsync(v)" />
 
-    <MudStack Row="true" Spacing="6">
+    <MudStack Row="true" Spacing="6" Wrap="Wrap.Wrap">
         <div>
             <MudText Typo="Typo.overline" Color="Color.Secondary">Trocar</MudText>
             <MudRadioGroup T="AudioFlow" Value="Instance.Flow" ValueChanged="ChangeFlow">
@@ -62,11 +62,13 @@
             var device = Instance.Resolve(entry);
             var isDefault = device is not null && string.Equals(device.Id, _defaultId, StringComparison.OrdinalIgnoreCase);
             <MudPaper Outlined="true" Class="pa-2 my-1">
-                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                @* Em painel estreito (o de Propriedades do manager), os botões descem para a linha de baixo em vez de
+                   espremer o nome numa palavra por linha. *@
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
                     <span style="width:28px;text-align:center;flex:none">
                         <GlyphView Option="@AudioGlyphs.For(entry.Glyph, entry.Name, Instance.ListFlow)" Background="var(--mud-palette-surface)" />
                     </span>
-                    <MudStack Spacing="0" Style="flex:1;min-width:0">
+                    <MudStack Spacing="0" Style="flex:1 1 160px;min-width:0">
                         <MudText Typo="Typo.body2" Style="font-weight:600">@(index + 1). @entry.Name</MudText>
                         <MudText Typo="Typo.caption" Color="@(device is null ? Color.Warning : Color.Secondary)">
                             @(device is null ? "Não encontrado agora" : isDefault ? "Em uso agora" : device.Id == entry.Id ? "Ligado" : $"Ligado como \"{device.Name}\"")
@@ -89,9 +91,9 @@
                 {
                     var input = Instance.ResolveInput(entry);
                     var inputInUse = input is not null && string.Equals(input.Id, _defaultInputId, StringComparison.OrdinalIgnoreCase);
-                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-2" Style="padding-left:36px">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-2" Style="padding-left:36px" Wrap="Wrap.Wrap">
                         <MudSelect T="string" Value="@(entry.Input?.Id ?? "")" ValueChanged="v => SelectInput(index, v)"
-                                   Label="Entrada junto" Variant="Variant.Outlined" Dense="true" Style="min-width:300px"
+                                   Label="Entrada junto" Variant="Variant.Outlined" Dense="true" Style="flex:1 1 220px;min-width:0"
                                    HelperText="@InputStatus(entry, input, inputInUse)">
                             <MudSelectItem Value="@("")">Não mudar a entrada</MudSelectItem>
                             @if (entry.Input is { } saved && !SafeInputs().Any(d => string.Equals(d.Id, saved.Id, StringComparison.OrdinalIgnoreCase)))
@@ -109,8 +111,8 @@
         }
     </div>
 
-    <MudStack Row="true" AlignItems="AlignItems.Center">
-        <MudSelect T="string" @bind-Value="_toAdd" Label="Adicionar dispositivo" Variant="Variant.Outlined" Style="min-width:320px">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+        <MudSelect T="string" @bind-Value="_toAdd" Label="Adicionar dispositivo" Variant="Variant.Outlined" Style="flex:1 1 220px;min-width:0">
             @foreach (var device in Available)
             {
                 <MudSelectItem Value="@device.Id">@(device.Name + (device.Active ? "" : " (desconectado)"))</MudSelectItem>
