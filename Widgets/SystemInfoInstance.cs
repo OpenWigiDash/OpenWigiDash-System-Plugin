@@ -136,6 +136,12 @@ public sealed class SystemInfoInstance : IWidgetInstance
             _ = InstallSensorAsync();
             return ValueTask.CompletedTask;
         }
+        // FPS sem o sensor: instala só o helper e a tarefa, sem o PawnIO, que o FPS não usa.
+        if (Config.Metric == MetricKind.Fps && SensorHostClient.Shared.FpsNeedsSetup)
+        {
+            _ = InstallSensorAsync(withDriver: false);
+            return ValueTask.CompletedTask;
+        }
         var target = Config.Tap switch
         {
             TapAction.TaskManager => "taskmgr.exe",
@@ -156,13 +162,14 @@ public sealed class SystemInfoInstance : IWidgetInstance
     }
 
     /// <summary>Instala o OpenWigiDash Sensor Host (UAC no PC) e tenta ler logo em seguida.</summary>
-    internal async Task<SensorSetupResult> InstallSensorAsync()
+    /// <param name="withDriver"><c>false</c> = sem o PawnIO (só o FPS).</param>
+    internal async Task<SensorSetupResult> InstallSensorAsync(bool withDriver = true)
     {
-        var result = await SensorHostSetup.InstallAsync().ConfigureAwait(false);
+        var result = await SensorHostSetup.InstallAsync(withDriver).ConfigureAwait(false);
         if (result.Succeeded)
-            _context.Logger.LogInformation("Sensor de temperatura: {Message}", result.Message);
+            _context.Logger.LogInformation("Sensor Host: {Message}", result.Message);
         else
-            _context.Logger.LogWarning("Sensor de temperatura: {Message}", result.Message);
+            _context.Logger.LogWarning("Sensor Host: {Message}", result.Message);
         SensorHostClient.Shared.Retry();
         Changed?.Invoke();
         _context.RequestRender();
@@ -172,7 +179,7 @@ public sealed class SystemInfoInstance : IWidgetInstance
     internal async Task<SensorSetupResult> UninstallSensorAsync()
     {
         var result = await SensorHostSetup.UninstallAsync().ConfigureAwait(false);
-        _context.Logger.LogInformation("Sensor de temperatura: {Message}", result.Message);
+        _context.Logger.LogInformation("Sensor Host: {Message}", result.Message);
         Changed?.Invoke();
         return result;
     }

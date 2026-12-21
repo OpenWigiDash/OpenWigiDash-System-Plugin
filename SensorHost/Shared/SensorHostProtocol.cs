@@ -20,8 +20,10 @@ internal enum SensorHostHealth
 /// <code>
 /// plugin → HELLO 1          helper → HELLO 1 ready
 /// plugin → READ             helper → TEMP 63.5   (ou NONE, sem leitura agora)
+/// plugin → FPS 1234         helper → FPS 143.8   (ou NONE: o processo não desenhou nada há pouco)
 /// plugin → BYE              (o helper sai)
 /// </code>
+/// O estado do <c>HELLO</c> é o da temperatura. O FPS só precisa do helper elevado: responde mesmo sem o PawnIO.
 /// O helper também sai sozinho quando o pipe fecha ou quando fica <see cref="IdleTimeout"/> sem pedido.
 /// </summary>
 internal static class SensorHostProtocol
@@ -31,6 +33,7 @@ internal static class SensorHostProtocol
     public const string Bye = "BYE";
     public const string Temperature = "TEMP";
     public const string None = "NONE";
+    public const string Fps = "FPS";
 
     /// <summary>O plugin pede uma leitura por segundo, mesmo com o gráfico mais lento: é o sinal de vida.</summary>
     public static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(1);
@@ -48,6 +51,31 @@ internal static class SensorHostProtocol
 
     public static string TemperatureReply(double? celsius) =>
         celsius is { } c && double.IsFinite(c) ? $"{Temperature} {c.ToString("0.0", CultureInfo.InvariantCulture)}" : None;
+
+    public static string FpsRequest(uint processId) => $"{Fps} {processId.ToString(CultureInfo.InvariantCulture)}";
+
+    public static string FpsReply(double? fps) =>
+        fps is { } f && double.IsFinite(f) && f >= 0 ? $"{Fps} {f.ToString("0.0", CultureInfo.InvariantCulture)}" : None;
+
+    /// <summary>O processo de um pedido <c>FPS</c>; <c>null</c> se a linha não for um.</summary>
+    public static uint? ParseFpsRequest(string? line)
+    {
+        var parts = Split(line);
+        return parts.Length == 2 && parts[0] == Fps
+            && uint.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var pid) && pid != 0
+            ? pid
+            : null;
+    }
+
+    /// <summary>Os quadros por segundo de uma resposta <c>FPS</c>; <c>null</c> para <c>NONE</c> ou linha estranha.</summary>
+    public static double? ParseFps(string? line)
+    {
+        var parts = Split(line);
+        if (parts.Length == 2 && parts[0] == Fps
+            && double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) && value >= 0)
+            return value;
+        return null;
+    }
 
     /// <summary>Versão e estado de um <c>HELLO</c>; <c>null</c> se a linha não for um.</summary>
     public static (int Version, SensorHostHealth? Health)? ParseHello(string? line)

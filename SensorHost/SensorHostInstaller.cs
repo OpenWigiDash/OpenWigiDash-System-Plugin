@@ -12,7 +12,9 @@ internal static class SensorHostInstaller
 {
     private static readonly TimeSpan PawnIoSetupTimeout = TimeSpan.FromMinutes(5);
 
-    public static async Task<SensorSetupExit> InstallAsync(SecurityIdentifier user)
+    /// <param name="withDriver">Instalar o PawnIO se faltar. Só o FPS não precisa dele: o driver fica para quando a
+    /// temperatura do CPU for escolhida (o tile pede para instalar de novo, e aí vem o PawnIO).</param>
+    public static async Task<SensorSetupExit> InstallAsync(SecurityIdentifier user, bool withDriver = true)
     {
         if (!Program.IsElevated())
             return SensorSetupExit.NotElevated;
@@ -30,7 +32,7 @@ internal static class SensorHostInstaller
         }
 
         var reboot = false;
-        if (!PawnIoDriver.IsReady())
+        if (withDriver && !PawnIoDriver.IsReady())
         {
             var result = await InstallPawnIoAsync().ConfigureAwait(false);
             if (result is not (SensorSetupExit.Ok or SensorSetupExit.RebootRequired))

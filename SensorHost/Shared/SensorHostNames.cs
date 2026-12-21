@@ -21,7 +21,8 @@ internal static class SensorHostNames
 
     /// <summary>Muda quando a conversa pelo pipe muda; versão diferente = "atualizar o sensor".</summary>
     /// <summary>3: uma tarefa e um helper (SYSTEM) para todas as contas do PC; as tarefas por usuário saem.</summary>
-    public const int ProtocolVersion = 3;
+    /// <summary>4: o pedido <c>FPS &lt;pid&gt;</c>, o contador de quadros do jogo em primeiro plano.</summary>
+    public const int ProtocolVersion = 4;
 
     /// <summary>
     /// <c>C:\Program Files\OpenWigiDash\SensorHost</c>, ao lado de Service, Manager e Widgets do instalador. Precisa
@@ -46,6 +47,9 @@ internal static class SensorHostNames
 
     /// <summary><c>\\.\pipe\OpenWigiDash.SensorHost</c>, no padrão do <c>OpenWigiDash.v1</c> do serviço.</summary>
     public const string PipeName = "OpenWigiDash.SensorHost";
+
+    /// <summary>Argumento do <c>install</c> para não instalar o PawnIO: só o FPS foi pedido, e ele não precisa do driver.</summary>
+    public const string NoDriverFlag = "--no-driver";
 
     /// <summary>Nome da conta sem o domínio ("victo"); o SID se o Windows não traduzir.</summary>
     internal static string AccountName(SecurityIdentifier user)

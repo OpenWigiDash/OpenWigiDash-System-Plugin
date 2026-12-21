@@ -12,7 +12,7 @@ public class SensorHostTests
     [Fact]
     public void ProtocolRoundTrips()
     {
-        Assert.Equal("HELLO 3", SensorHostProtocol.HelloRequest());
+        Assert.Equal("HELLO 4", SensorHostProtocol.HelloRequest());
         foreach (var health in Enum.GetValues<SensorHostHealth>())
         {
             var hello = SensorHostProtocol.ParseHello(SensorHostProtocol.HelloReply(health));
@@ -29,6 +29,28 @@ public class SensorHostTests
         Assert.Equal("NONE", SensorHostProtocol.TemperatureReply(double.NaN));
         Assert.Null(SensorHostProtocol.ParseTemperature("NONE"));
         Assert.Null(SensorHostProtocol.ParseTemperature("TEMP 63,5x"));
+
+        Assert.Equal("FPS 4321", SensorHostProtocol.FpsRequest(4321));
+        Assert.Equal(4321u, SensorHostProtocol.ParseFpsRequest("FPS 4321"));
+        Assert.Null(SensorHostProtocol.ParseFpsRequest("FPS 0"));
+        Assert.Null(SensorHostProtocol.ParseFpsRequest("FPS -1"));
+        Assert.Null(SensorHostProtocol.ParseFpsRequest("FPS"));
+        Assert.Equal("FPS 143.8", SensorHostProtocol.FpsReply(143.84));
+        Assert.Equal(143.8, SensorHostProtocol.ParseFps("FPS 143.8"));
+        Assert.Equal("NONE", SensorHostProtocol.FpsReply(null));
+        Assert.Equal("NONE", SensorHostProtocol.FpsReply(double.PositiveInfinity));
+        Assert.Null(SensorHostProtocol.ParseFps("NONE"));
+        Assert.Null(SensorHostProtocol.ParseFps("TEMP 63.5"));
+    }
+
+    [Fact]
+    public void FpsIsInTheGameGroup()
+    {
+        var info = MetricCatalog.Get(MetricKind.Fps);
+        Assert.Equal(MetricGroup.Game, info.Group);
+        Assert.Equal("FPS", MetricCatalog.DefaultTitle(MetricKind.Fps, NetworkUnit.MegabytesPerSecond, null));
+        Assert.Null(info.DefaultMax);
+        Assert.Equal("144", MetricCatalog.Format(MetricKind.Fps, 143.8));
     }
 
     [Fact]

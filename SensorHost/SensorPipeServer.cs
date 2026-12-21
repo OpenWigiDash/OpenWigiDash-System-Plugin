@@ -30,6 +30,7 @@ internal static class SensorPipeServer
 
         using var stop = new CancellationTokenSource();
         using var thermometer = new CpuThermometer();
+        using var frames = new FrameCounter();
         var watchdog = WatchAsync(stop);
         var sessions = new List<Task>();
         var firstInstance = true;
@@ -61,7 +62,7 @@ internal static class SensorPipeServer
             }
             lock (Gate)
                 _clients++;
-            sessions.Add(Task.Run(() => SessionAsync(pipe, thermometer)));
+            sessions.Add(Task.Run(() => SessionAsync(pipe, thermometer, frames)));
             sessions.RemoveAll(t => t.IsCompleted);
         }
         stop.Cancel();
@@ -94,7 +95,7 @@ internal static class SensorPipeServer
         }
     }
 
-    private static async Task SessionAsync(NamedPipeServerStream pipe, CpuThermometer thermometer)
+    private static async Task SessionAsync(NamedPipeServerStream pipe, CpuThermometer thermometer, FrameCounter frames)
     {
         try
         {
@@ -105,7 +106,7 @@ internal static class SensorPipeServer
                     SensorHostLog.Write($"Cliente recusado: {reason}");
                     return;
                 }
-                await ServeAsync(pipe, thermometer).ConfigureAwait(false);
+                await ServeAsync(pipe, thermometer, frames).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
@@ -154,7 +155,7 @@ internal static class SensorPipeServer
         return true;
     }
 
-    private static async Task ServeAsync(NamedPipeServerStream pipe, CpuThermometer thermometer)
+    private static async Task ServeAsync(NamedPipeServerStream pipe, CpuThermometer thermometer, FrameCounter frames)
     {
         using var reader = new StreamReader(pipe, Utf8, false, 256, leaveOpen: true);
         await using var writer = new StreamWriter(pipe, Utf8, 256, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
@@ -195,6 +196,12 @@ internal static class SensorPipeServer
                             value = thermometer.Read();
                     }
                     reply = SensorHostProtocol.TemperatureReply(value);
+                    break;
+                case SensorHostProtocol.Fps:
+                    // Só precisa do helper elevado (o ETW), não do PawnIO. O processo vem do plugin: é o que está em
+                    // primeiro plano na sessão do Windows dele.
+                    reply = SensorHostProtocol.FpsReply(
+                        SensorHostProtocol.ParseFpsRequest(line) is { } pid && Program.IsElevated() ? frames.Read(pid) : null);
                     break;
                 case SensorHostProtocol.Bye:
                     return;

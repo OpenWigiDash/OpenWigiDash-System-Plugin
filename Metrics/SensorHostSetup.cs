@@ -42,11 +42,13 @@ internal static class SensorHostSetup
     /// <summary>Dispara a tarefa: o helper sobe elevado sem UAC. <c>false</c> = a tarefa não rodou.</summary>
     public static bool StartTask() => Schtasks("/run", "/tn", TaskPath) == 0;
 
-    public static Task<SensorSetupResult> InstallAsync() => RunElevatedAsync("install");
+    /// <param name="withDriver"><c>false</c> = só o FPS foi pedido: instala o helper e a tarefa, sem o PawnIO.</param>
+    public static Task<SensorSetupResult> InstallAsync(bool withDriver = true) =>
+        RunElevatedAsync("install", withDriver ? "" : " " + SensorHostNames.NoDriverFlag);
 
     public static Task<SensorSetupResult> UninstallAsync() => RunElevatedAsync("uninstall");
 
-    private static async Task<SensorSetupResult> RunElevatedAsync(string command)
+    private static async Task<SensorSetupResult> RunElevatedAsync(string command, string extra = "")
     {
         if (!await Busy.WaitAsync(0).ConfigureAwait(false))
             return new(false, false, "Já tem uma instalação do sensor em andamento.");
@@ -62,7 +64,7 @@ internal static class SensorHostSetup
                 {
                     UseShellExecute = true,
                     Verb = "runas",
-                    Arguments = $"{command} --user {User.Value}",
+                    Arguments = $"{command} --user {User.Value}{extra}",
                     WorkingDirectory = Path.GetDirectoryName(exe)!,
                 });
             }
@@ -92,7 +94,7 @@ internal static class SensorHostSetup
     internal static SensorSetupResult Describe(string command, SensorSetupExit code) => code switch
     {
         SensorSetupExit.Ok when command == "uninstall" => new(true, false, "Sensor removido deste PC, para todas as contas. O driver PawnIO continua instalado."),
-        SensorSetupExit.Ok => new(true, false, "Sensor de temperatura instalado para todas as contas deste PC."),
+        SensorSetupExit.Ok => new(true, false, "Sensor instalado para todas as contas deste PC."),
         SensorSetupExit.RebootRequired => new(true, true, "Sensor instalado. O PawnIO pede para reiniciar o Windows antes da primeira leitura."),
         SensorSetupExit.NotElevated => new(false, false, "O instalador não recebeu permissão de administrador."),
         SensorSetupExit.CopyFailed => new(false, false, $"Não deu para copiar o sensor para {SensorHostNames.InstallDirectory}."),
