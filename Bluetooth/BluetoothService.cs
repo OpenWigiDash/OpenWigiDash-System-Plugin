@@ -75,7 +75,12 @@ public sealed class BluetoothService : IBluetoothPlatform
         }
     }
 
-    public async Task<bool> SetRadioAsync(bool on, CancellationToken cancellationToken = default)
+    // As chamadas do Windows abaixo bloqueiam (BluetoothSetServiceState leva segundos por serviço, a busca do rádio
+    // espera o WinRT): sempre fora da thread de quem chamou, que pode ser a da tela do Manager.
+    public Task<bool> SetRadioAsync(bool on, CancellationToken cancellationToken = default) =>
+        Task.Run(() => SetRadioCoreAsync(on, cancellationToken), cancellationToken);
+
+    private async Task<bool> SetRadioCoreAsync(bool on, CancellationToken cancellationToken)
     {
         if (Radio(force: true) is not { } radio)
             return false;
@@ -194,7 +199,10 @@ public sealed class BluetoothService : IBluetoothPlatform
         return BluetoothNative.BluetoothGetDeviceInfo(IntPtr.Zero, ref info) == 0 && info.Connected != 0;
     }
 
-    public async Task<bool> ConnectAsync(ulong address, IReadOnlyList<Guid>? services, CancellationToken cancellationToken = default)
+    public Task<bool> ConnectAsync(ulong address, IReadOnlyList<Guid>? services, CancellationToken cancellationToken = default) =>
+        Task.Run(() => ConnectCoreAsync(address, services, cancellationToken), cancellationToken);
+
+    private async Task<bool> ConnectCoreAsync(ulong address, IReadOnlyList<Guid>? services, CancellationToken cancellationToken)
     {
         if (IsConnected(address))
             return true;
@@ -240,7 +248,10 @@ public sealed class BluetoothService : IBluetoothPlatform
         return false;
     }
 
-    public async Task<DisconnectResult> DisconnectAsync(ulong address, CancellationToken cancellationToken = default)
+    public Task<DisconnectResult> DisconnectAsync(ulong address, CancellationToken cancellationToken = default) =>
+        Task.Run(() => DisconnectCoreAsync(address, cancellationToken), cancellationToken);
+
+    private async Task<DisconnectResult> DisconnectCoreAsync(ulong address, CancellationToken cancellationToken)
     {
         if (!IsConnected(address))
             return new DisconnectResult(true, []);

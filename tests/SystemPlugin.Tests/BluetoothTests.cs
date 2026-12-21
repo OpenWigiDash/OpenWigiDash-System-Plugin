@@ -156,6 +156,24 @@ public class BluetoothDeviceTests
     }
 
     [Fact]
+    public async Task RemovingTileGivesServicesBackWithoutWaitingForConnection()
+    {
+        var bluetooth = new FakeBluetooth(Gamepad);
+        var instance = new BluetoothDeviceInstance(new FakeContext(WidgetSize.Small), bluetooth);
+        await instance.SetDeviceAsync(Gamepad);
+        Assert.True(await instance.ToggleAsync());
+
+        // O Windows demorando para religar os serviços e conectar não pode segurar o "Tirar" do Manager.
+        var slow = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bluetooth.ConnectGate = slow.Task;
+        var removed = instance.OnRemovedAsync(default).AsTask();
+        Assert.True(removed.IsCompleted);
+
+        slow.SetResult(true);
+        Assert.Equal([FakeBluetooth.HidService], await bluetooth.ConnectCalled.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
     public async Task FailedConnectShowsFailure()
     {
         var bluetooth = new FakeBluetooth(Buds) { RefuseConnect = true };
@@ -206,12 +224,18 @@ internal sealed class FakeBluetooth(params BluetoothDevice[] devices) : IBluetoo
 
     public BluetoothDevice? GetDevice(ulong address) => Devices.FirstOrDefault(d => d.Address == address);
 
-    public Task<bool> ConnectAsync(ulong address, IReadOnlyList<Guid>? services, CancellationToken cancellationToken = default)
+    /// <summary>Se posto, o conectar só termina quando ele terminar (Windows lento).</summary>
+    public Task? ConnectGate { get; set; }
+    public TaskCompletionSource<IReadOnlyList<Guid>?> ConnectCalled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public async Task<bool> ConnectAsync(ulong address, IReadOnlyList<Guid>? services, CancellationToken cancellationToken = default)
     {
+        if (ConnectGate is { } gate)
+            await gate;
         LastConnectServices = services?.ToList();
-        if (RefuseConnect || Radio != RadioState.On)
-            return Task.FromResult(false);
-        return Task.FromResult(Set(address, true));
+        var ok = !RefuseConnect && Radio == RadioState.On && Set(address, true);
+        ConnectCalled.TrySetResult(LastConnectServices);
+        return ok;
     }
 
     public Task<DisconnectResult> DisconnectAsync(ulong address, CancellationToken cancellationToken = default)
