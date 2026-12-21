@@ -26,7 +26,7 @@
         <MudAutocomplete T="AppChoice" Value="Instance.App" ValueChanged="SelectApp" Label="App"
                          Variant="Variant.Outlined" SearchFunc="Search" ToStringFunc="@(a => a?.Name)"
                          MaxItems="null" ResetValueOnEmptyText="false" Clearable="true"
-                         Disabled="@(_apps is null)" Style="min-width: 320px"
+                         Disabled="@(_apps is null)" Style="flex:1 1 220px;min-width:0"
                          HelperText="@_status">
             <ItemTemplate Context="app">
                 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">

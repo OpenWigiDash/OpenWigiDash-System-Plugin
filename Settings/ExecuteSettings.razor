@@ -26,9 +26,9 @@
 
     @if (A.Mode == ExecuteMode.Program)
     {
-        <MudStack Row="true" AlignItems="AlignItems.Start" Spacing="2">
+        <MudStack Row="true" AlignItems="AlignItems.Start" Spacing="2" Wrap="Wrap.Wrap">
             <MudTextField T="string" Value="@A.Path" ValueChanged="v => Save(A with { Path = v ?? string.Empty })"
-                          Label="Arquivo" Variant="Variant.Outlined" Immediate="false" Style="min-width:320px"
+                          Label="Arquivo" Variant="Variant.Outlined" Immediate="false" Style="flex:1 1 220px;min-width:0"
                           HelperText="Caminho completo. Aceita %USERPROFILE% e outras variáveis." />
             <MudButton Variant="Variant.Outlined" OnClick="Browse" Style="margin-top:8px;flex:none">Procurar…</MudButton>
         </MudStack>
@@ -59,10 +59,10 @@
     }
 
     <MudStack Spacing="1">
-        <MudStack Row="true" AlignItems="AlignItems.Start" Spacing="2">
+        <MudStack Row="true" AlignItems="AlignItems.Start" Spacing="2" Wrap="Wrap.Wrap">
             <MudTextField T="string" Value="@A.WorkingDirectory" ValueChanged="v => Save(A with { WorkingDirectory = v ?? string.Empty })"
                           Label="Pasta de execução" Variant="Variant.Outlined" Immediate="false" Clearable="true"
-                          Style="min-width:320px" HelperText="@WorkingDirectoryHelp" />
+                          Style="flex:1 1 220px;min-width:0" HelperText="@WorkingDirectoryHelp" />
             @if (A.Mode == ExecuteMode.Program && FileFolder is { } folder)
             {
                 <MudButton Variant="Variant.Text" OnClick="() => Save(A with { WorkingDirectory = folder })"
