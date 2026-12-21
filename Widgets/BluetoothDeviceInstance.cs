@@ -271,20 +271,28 @@ public sealed class BluetoothDeviceInstance : IWidgetInstance
         _context.RequestRender();
     }
 
-    public async ValueTask OnRemovedAsync(CancellationToken cancellationToken)
+    public ValueTask OnRemovedAsync(CancellationToken cancellationToken)
     {
         // Tile apagado com o aparelho desconectado por serviços: devolve os serviços para ele não ficar "quebrado".
+        // Sem esperar: religar leva segundos por serviço e conectar até uns 20 s, e o Manager espera esta chamada
+        // antes de tirar o tile da tela. O serviço de Bluetooth é um só para todos os tiles e continua vivo.
         if (Address is { } address && _disabledServices.Count > 0)
         {
-            try
+            var services = _disabledServices.ToList();
+            var logger = _context.Logger;
+            _ = Task.Run(async () =>
             {
-                await _bluetooth.ConnectAsync(address, _disabledServices, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _context.Logger.LogWarning(ex, "Falha ao religar os serviços do aparelho.");
-            }
+                try
+                {
+                    await _bluetooth.ConnectAsync(address, services, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Falha ao religar os serviços do aparelho.");
+                }
+            }, CancellationToken.None);
         }
+        return ValueTask.CompletedTask;
     }
 
     public ValueTask DisposeAsync()
