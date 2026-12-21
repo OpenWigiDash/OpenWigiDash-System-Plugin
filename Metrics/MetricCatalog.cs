@@ -21,6 +21,11 @@ public enum MetricKind
     CpuTemperature,
     /// <summary>Temperatura do SSD (NVMe), pelo IOCTL do Windows. Ver <see cref="DiskTemperature"/>.</summary>
     DiskTemperature,
+    /// <summary>
+    /// Quadros por segundo do app em primeiro plano, pelos eventos de present do DirectX (ETW). Quem lê é o OpenWigiDash
+    /// Sensor Host (o ETW pede admin), instalado na primeira vez que é escolhida.
+    /// </summary>
+    Fps,
 }
 
 /// <summary>Grupo do menu "Monitor", como no System Vitals.</summary>
@@ -32,6 +37,7 @@ public enum MetricGroup
     Network,
     Disk,
     Ping,
+    Game,
 }
 
 /// <summary>Como mostrar a velocidade da rede.</summary>
@@ -73,6 +79,7 @@ public static class MetricCatalog
         new(MetricKind.NetworkUp, MetricGroup.Network, "Rede — upload", "LAN ↑", "", 0, null, false, true),
         new(MetricKind.DiskActivity, MetricGroup.Disk, "Disco — % de atividade", "DISCO", "%", 0, 100, true, true),
         new(MetricKind.Ping, MetricGroup.Ping, "Ping", "PING", "ms", 0, 60, false, true),
+        new(MetricKind.Fps, MetricGroup.Game, "FPS — jogo em primeiro plano", "FPS", "", 0, null, false, false),
     ];
 
     public static MetricInfo Get(MetricKind kind) => All.First(m => m.Kind == kind);
@@ -85,6 +92,7 @@ public static class MetricCatalog
         MetricGroup.Network => "Rede",
         MetricGroup.Disk => "Disco",
         MetricGroup.Ping => "Ping",
+        MetricGroup.Game => "Jogo",
         _ => group.ToString(),
     };
 

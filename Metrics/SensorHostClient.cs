@@ -5,7 +5,7 @@ using OpenWigiDash.SensorHost;
 
 namespace OpenWigiDash.SystemPlugin.Metrics;
 
-/// <summary>Onde está o sensor de temperatura do CPU, para o tile e a tela de opções.</summary>
+/// <summary>Onde está o sensor (temperatura do CPU e FPS), para o tile e a tela de opções.</summary>
 public enum SensorHostState
 {
     /// <summary>Ninguém pediu a temperatura ainda.</summary>
@@ -27,9 +27,14 @@ public enum SensorHostState
 }
 
 /// <summary>
-/// A temperatura do CPU vinda do OpenWigiDash Sensor Host. Enquanto o coletor pedir leituras (<see cref="Read"/>),
-/// mantém uma conexão com o helper: dispara a tarefa, conecta no pipe e pede uma leitura por segundo. Quando os
-/// pedidos param (widget fora da tela, tela em repouso), fecha o pipe e o helper sai sozinho.
+/// A temperatura do CPU e o FPS do jogo vindos do OpenWigiDash Sensor Host. Enquanto o coletor pedir leituras
+/// (<see cref="Read"/>, <see cref="ReadFps"/>), mantém uma conexão com o helper: dispara a tarefa, conecta no pipe e
+/// pede uma leitura por segundo. Quando os pedidos param (widget fora da tela, tela em repouso), fecha o pipe e o
+/// helper sai sozinho.
+/// <para>
+/// <see cref="State"/> é o da temperatura (o <c>HELLO</c>). O FPS só precisa do helper elevado: com o PawnIO faltando
+/// (<see cref="SensorHostState.NoDriver"/>) ou sem sensor no CPU, a conexão continua para o FPS.
+/// </para>
 /// </summary>
 internal sealed class SensorHostClient : IDisposable
 {
@@ -46,9 +51,13 @@ internal sealed class SensorHostClient : IDisposable
     private readonly object _gate = new();
     private readonly CancellationTokenSource _stop = new();
     private DateTime _wantedAt;
+    private DateTime _fpsWantedAt;
     private Task? _loop;
     private double? _latest;
     private DateTime _latestAt;
+    private double? _fps;
+    private DateTime _fpsAt;
+    private bool _connected;
 
     public SensorHostState State { get; private set; } = SensorHostState.Idle;
 
@@ -60,16 +69,38 @@ internal sealed class SensorHostClient : IDisposable
     /// <summary>Precisa do UAC de instalação: um toque no tile resolve.</summary>
     public bool NeedsSetup => State is SensorHostState.NotInstalled or SensorHostState.NeedsUpdate or SensorHostState.NoDriver;
 
-    /// <summary>A última leitura, se for recente. Chamar é o que mantém o helper vivo.</summary>
+    /// <summary>Só o FPS precisa de instalar: o PawnIO faltando não atrapalha.</summary>
+    public bool FpsNeedsSetup => State is SensorHostState.NotInstalled or SensorHostState.NeedsUpdate;
+
+    /// <summary>A última temperatura, se for recente. Chamar é o que mantém o helper vivo.</summary>
     public double? Read()
     {
         lock (_gate)
         {
             _wantedAt = DateTime.UtcNow;
-            if ((_loop is null || _loop.IsCompleted) && !_stop.IsCancellationRequested)
-                _loop = Task.Run(RunAsync);
+            EnsureLoop();
             return DateTime.UtcNow - _latestAt < FreshFor ? _latest : null;
         }
+    }
+
+    /// <summary>
+    /// O FPS do app em primeiro plano, se for recente; <c>null</c> quando nada está desenhando (área de trabalho, jogo
+    /// minimizado). Chamar é o que mantém o helper vivo.
+    /// </summary>
+    public double? ReadFps()
+    {
+        lock (_gate)
+        {
+            _fpsWantedAt = DateTime.UtcNow;
+            EnsureLoop();
+            return DateTime.UtcNow - _fpsAt < FreshFor ? _fps : null;
+        }
+    }
+
+    private void EnsureLoop()
+    {
+        if ((_loop is null || _loop.IsCompleted) && !_stop.IsCancellationRequested)
+            _loop = Task.Run(RunAsync);
     }
 
     /// <summary>Depois de instalar: tenta de novo já, sem esperar a pausa entre tentativas.</summary>
@@ -81,7 +112,11 @@ internal sealed class SensorHostClient : IDisposable
 
     private TaskCompletionSource? _retry;
 
-    private bool Wanted => DateTime.UtcNow - _wantedAt < ReleaseAfter && !_stop.IsCancellationRequested;
+    private bool TemperatureWanted => DateTime.UtcNow - _wantedAt < ReleaseAfter;
+
+    private bool FpsWanted => DateTime.UtcNow - _fpsWantedAt < ReleaseAfter;
+
+    private bool Wanted => (TemperatureWanted || FpsWanted) && !_stop.IsCancellationRequested;
 
     private async Task RunAsync()
     {
@@ -110,7 +145,10 @@ internal sealed class SensorHostClient : IDisposable
             pause = TimeSpan.FromTicks(Math.Min(pause.Ticks * 2, TimeSpan.FromSeconds(30).Ticks));
         }
         lock (_gate)
+        {
             _latest = null;
+            _fps = null;
+        }
         if (State is SensorHostState.Ready or SensorHostState.Starting)
             SetState(SensorHostState.Idle);
     }
@@ -145,32 +183,57 @@ internal sealed class SensorHostClient : IDisposable
             SetState(SensorHostState.NeedsUpdate);
             return false;
         }
-        switch (hello.Health)
+        var temperature = hello.Health == SensorHostHealth.Ready;
+        SetState(hello.Health switch
         {
-            case SensorHostHealth.Ready:
-                break;
-            case SensorHostHealth.NoDriver:
-                SetState(SensorHostState.NoDriver);
-                return false;
-            case SensorHostHealth.NotElevated:
-                SetState(SensorHostState.NotElevated);
-                return false;
-            default:
-                SetState(SensorHostState.NoSensor);
-                return false;
-        }
+            SensorHostHealth.Ready => SensorHostState.Ready,
+            SensorHostHealth.NoDriver => SensorHostState.NoDriver,
+            SensorHostHealth.NotElevated => SensorHostState.NotElevated,
+            _ => SensorHostState.NoSensor,
+        });
+        // Sem admin, nem o FPS sai. Sem o PawnIO ou sem sensor, a conexão só vale se alguém quer o FPS.
+        if (hello.Health == SensorHostHealth.NotElevated || (!temperature && !FpsWanted))
+            return false;
 
-        SetState(SensorHostState.Ready);
-        while (Wanted)
+        _connected = true;
+        try
         {
-            await writer.WriteLineAsync(SensorHostProtocol.Read).ConfigureAwait(false);
-            var value = SensorHostProtocol.ParseTemperature(await ReadLineAsync(reader).ConfigureAwait(false));
-            lock (_gate)
+            while (Wanted)
             {
-                _latest = value;
-                _latestAt = DateTime.UtcNow;
+                if (temperature && TemperatureWanted)
+                {
+                    await writer.WriteLineAsync(SensorHostProtocol.Read).ConfigureAwait(false);
+                    var value = SensorHostProtocol.ParseTemperature(await ReadLineAsync(reader).ConfigureAwait(false));
+                    lock (_gate)
+                    {
+                        _latest = value;
+                        _latestAt = DateTime.UtcNow;
+                    }
+                }
+                if (FpsWanted)
+                {
+                    double? fps = null;
+                    if (ForegroundApp.ProcessId() is { } pid)
+                    {
+                        await writer.WriteLineAsync(SensorHostProtocol.FpsRequest(pid)).ConfigureAwait(false);
+                        fps = SensorHostProtocol.ParseFps(await ReadLineAsync(reader).ConfigureAwait(false));
+                    }
+                    lock (_gate)
+                    {
+                        _fps = fps;
+                        _fpsAt = DateTime.UtcNow;
+                    }
+                }
+                else if (!temperature)
+                {
+                    break; // Só o FPS segurava a conexão (sem PawnIO) e ele saiu da tela.
+                }
+                await Task.Delay(SensorHostProtocol.Heartbeat, _stop.Token).ConfigureAwait(false);
             }
-            await Task.Delay(SensorHostProtocol.Heartbeat, _stop.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            _connected = false;
         }
         try
         {
@@ -253,6 +316,18 @@ internal sealed class SensorHostClient : IDisposable
         SensorHostState.NotElevated => "Precisa de admin",
         SensorHostState.NoSensor => "Sem sensor",
         SensorHostState.Failed => "Sensor com erro",
+        _ => null,
+    };
+
+    /// <summary>Texto curto para o tile do FPS quando não há número: o que falta, ou que nada está desenhando.</summary>
+    public string? FpsNotice => State switch
+    {
+        SensorHostState.NotInstalled => "Toque para instalar",
+        SensorHostState.NeedsUpdate => "Toque para atualizar",
+        SensorHostState.NotElevated => "Precisa de admin",
+        SensorHostState.Failed => "Sensor com erro",
+        _ when _connected => "Sem jogo na tela",
+        SensorHostState.Starting or SensorHostState.Idle => "Ligando o sensor",
         _ => null,
     };
 

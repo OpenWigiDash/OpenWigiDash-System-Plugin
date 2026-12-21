@@ -48,9 +48,42 @@
                     administrador; depois disso, as outras contas não precisam instalar de novo.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_sensorBusy" OnClick="InstallSensor"
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_sensorBusy" OnClick="InstallTemperatureSensor"
                                StartIcon="@Icons.Material.Filled.Thermostat">
                         @(SensorInstalled ? "Reinstalar o sensor" : "Instalar o sensor de temperatura")
+                    </MudButton>
+                    @if (SensorInstalled)
+                    {
+                        <MudButton Variant="Variant.Text" Color="Color.Secondary" Disabled="@_sensorBusy" OnClick="UninstallSensor">Remover o sensor</MudButton>
+                    }
+                    @if (_sensorBusy)
+                    {
+                        <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                    }
+                </MudStack>
+            }
+
+            @if (C.Metric == MetricKind.Fps)
+            {
+                <MudAlert Severity="@FpsSeverity" Dense="true">
+                    <MudText Typo="Typo.body2">@FpsStatus</MudText>
+                    @if (_sensorMessage is not null)
+                    {
+                        <MudText Typo="Typo.body2" Class="mt-1">@_sensorMessage</MudText>
+                    }
+                </MudAlert>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    Mostra os quadros por segundo do app em primeiro plano (o jogo), contados pelos eventos de "present" do
+                    DirectX, como fazem o PresentMon e a Xbox Game Bar. Nada é injetado no jogo, então não mexe com
+                    anti-cheat. O Windows só entrega esses eventos a um programa com admin: quem lê é o OpenWigiDash Sensor
+                    Host, o mesmo da temperatura do CPU. A instalação pede o UAC uma vez e cria a tarefa
+                    "@SensorHostSetup.TaskPath" no Agendador de Tarefas, sem gatilho, para todas as contas deste PC. Para o
+                    FPS, o driver PawnIO não é instalado. Ela só roda enquanto este widget está na tela e fecha sozinha.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_sensorBusy" OnClick="InstallFpsSensor"
+                               StartIcon="@Icons.Material.Filled.SportsEsports">
+                        @(SensorInstalled ? "Reinstalar o sensor" : "Instalar o sensor de FPS")
                     </MudButton>
                     @if (SensorInstalled)
                     {
@@ -367,12 +400,35 @@
         _ => Severity.Error,
     };
 
-    private async Task InstallSensor()
+    private string FpsStatus => SensorHostClient.Shared.State switch
+    {
+        SensorHostState.NotInstalled => "Falta o OpenWigiDash Sensor Host (o helper que lê o FPS e a tarefa no Agendador). Um UAC instala.",
+        SensorHostState.NeedsUpdate => "O sensor instalado é de outra versão do plugin. Reinstale para atualizar.",
+        SensorHostState.NotElevated => "A tarefa rodou sem permissão de administrador. A conta do Windows precisa ser administradora.",
+        SensorHostState.Failed => "O sensor não respondeu: " + SensorHostClient.Shared.Detail,
+        SensorHostState.Starting => "Ligando o sensor…",
+        SensorHostState.Ready or SensorHostState.NoDriver or SensorHostState.NoSensor => "Sensor ligado. O FPS aparece quando um jogo está em primeiro plano.",
+        _ => SensorInstalled ? "Sensor instalado; liga quando o widget está na tela." : "Falta o OpenWigiDash Sensor Host. Um UAC instala.",
+    };
+
+    private Severity FpsSeverity => SensorHostClient.Shared.State switch
+    {
+        SensorHostState.Ready or SensorHostState.NoDriver or SensorHostState.NoSensor => Severity.Success,
+        SensorHostState.Starting or SensorHostState.Idle => Severity.Info,
+        SensorHostState.NotInstalled or SensorHostState.NeedsUpdate => Severity.Warning,
+        _ => Severity.Error,
+    };
+
+    private Task InstallFpsSensor() => RunInstall(withDriver: false);
+
+    private Task InstallTemperatureSensor() => RunInstall(withDriver: true);
+
+    private async Task RunInstall(bool withDriver)
     {
         _sensorBusy = true;
         _sensorMessage = "Confirme o aviso do Windows (UAC) para instalar.";
         StateHasChanged();
-        var result = await Instance.InstallSensorAsync();
+        var result = await Instance.InstallSensorAsync(withDriver);
         _sensorMessage = result.Message;
         _sensorBusy = false;
     }

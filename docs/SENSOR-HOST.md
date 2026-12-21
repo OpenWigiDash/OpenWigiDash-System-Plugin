@@ -1,4 +1,4 @@
-# OpenWigiDash Sensor Host (temperatura do CPU)
+# OpenWigiDash Sensor Host (temperatura do CPU e FPS)
 
 Decisão do Victor (3/12/2026): a temperatura do CPU entra no System Info, desde que nada fique rodando o tempo
 todo nem pese no boot do Windows. Revê a decisão de 2/11/2026 em [SYSTEM-INFO.md](SYSTEM-INFO.md).
@@ -27,6 +27,7 @@ registradores do processador, que só um driver de kernel lê. O caminho escolhi
 | Classes no helper | `SensorPipeServer`, `CpuThermometer`, `SensorHostInstaller`, `SensorHostTask` |
 | Compartilhado | `SensorHost/Shared/`: `SensorHostNames`, `SensorHostProtocol`, `PawnIoDriver`, `ProcessIdentity`, `CpuSensorPicker` |
 | Métrica | `MetricKind.CpuTemperature`, "CPU — temperatura", título "CPU °C" |
+| FPS | `MetricKind.Fps`, "FPS — jogo em primeiro plano", grupo "Jogo", título "FPS"; classe `FrameCounter` no helper, sessão ETW `OpenWigiDash Sensor Host FPS` |
 
 ## Instalação (um UAC, na primeira vez)
 
@@ -66,10 +67,36 @@ outros programas (LibreHardwareMonitor, FanControl, etc.), como fazem os outros 
    ```
    plugin → HELLO 1      helper → HELLO 1 ready   (ou no-driver, not-elevated, no-sensor)
    plugin → READ         helper → TEMP 63.5       (ou NONE)
+   plugin → FPS 1234     helper → FPS 143.8       (ou NONE)
    plugin → BYE
    ```
 
 4. O plugin pede uma leitura por segundo, mesmo com o gráfico mais lento: é o sinal de vida.
+
+## FPS (protocolo 4, 21/12/2026)
+
+Pedido do Victor (21/12/2026): FPS no System Info. O helper conta os quadros como o PresentMon e a Xbox Game Bar,
+pelos eventos de "present" do DirectX no ETW. Nada é injetado no jogo, então anti-cheat não tem o que reclamar. Ler
+esses eventos pede admin (ou o grupo "Usuários de log de desempenho"); o helper já roda como SYSTEM, então o FPS vai
+nele e não num helper novo.
+
+- **Quem é o jogo:** o plugin manda `FPS <pid>` com o processo da janela em primeiro plano da sessão dele
+  (`GetForegroundWindow`). Na área de trabalho, no próprio Manager ou com o jogo minimizado o helper responde `NONE` e
+  o tile mostra "Sem jogo na tela".
+- **Fontes** (ids do PresentMon, `PresentData/ETW`): DXGI `Present_Start` (42, Direct3D 10/11/12), D3D9
+  `Present_Start` (1) e, no DxgKrnl com a palavra-chave Present, `PresentHistory_Start` (171) e
+  `PresentHistoryDetailed_Start` (215), que pegam Vulkan e OpenGL. Por processo vale a primeira fonte com eventos, nessa
+  ordem, para um quadro não contar duas vezes.
+- **Conta:** quadros do último segundo, pelo horário do evento (QPC), não pela chegada: o ETW entrega em blocos de
+  ~1 s. Sem quadro há 2 s, `NONE`.
+- **Custo:** a sessão ETW de tempo real só abre no primeiro `FPS` e fecha 15 s depois do último. Se o helper morrer
+  com ela aberta, a próxima abertura derruba a órfã e recria.
+- **PawnIO não é preciso:** o `HELLO` continua dizendo o estado da temperatura, mas com `no-driver` ou `no-sensor` o
+  plugin segue conectado se o FPS estiver na tela. Instalar pelo tile ou pela tela de opções do FPS roda
+  `install --no-driver`: helper e tarefa, sem o PawnIO. Se depois a temperatura for escolhida, o tile dela pede a
+  instalação de novo e aí vem o PawnIO.
+- O script `testar-fps.ps1` (pasta do projeto, `fps-sysinfo/`) captura os mesmos eventos com `logman` e mostra a
+  taxa de cada fonte por processo, para conferir com o FPS do jogo.
 
 ## Quando o helper sai
 

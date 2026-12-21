@@ -2,7 +2,8 @@
 
   <!--
     OpenWigiDash Sensor Host: helper que lê a temperatura do processador pelo LibreHardwareMonitorLib + driver
-    PawnIO, rodando elevado por uma tarefa agendada sem gatilho, e entrega as leituras ao plugin por named pipe.
+    PawnIO e o FPS do jogo pelos eventos de present do DirectX (ETW), rodando elevado por uma tarefa agendada sem
+    gatilho, e entrega as leituras ao plugin por named pipe.
     Ver docs/SENSOR-HOST.md.
 
     Self-contained e arquivo único: o Manager é self-contained, então o PC pode não ter o runtime do .NET.
@@ -20,8 +21,8 @@
     <Company>OpenWigiDash</Company>
     <Product>OpenWigiDash Sensor Host</Product>
     <AssemblyTitle>OpenWigiDash Sensor Host</AssemblyTitle>
-    <Description>Lê a temperatura do processador para o widget System Info do OpenWigiDash.</Description>
-    <Version>1.0.0</Version>
+    <Description>Lê a temperatura do processador e o FPS do jogo para o widget System Info do OpenWigiDash.</Description>
+    <Version>1.1.0</Version>
 
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
@@ -35,6 +36,8 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- A tarefa agendada é registrada pelo COM do Agendador (Schedule.Service), com dynamic. -->
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <!-- O FrameCounter consome o ETW com ponteiros e um callback [UnmanagedCallersOnly]. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

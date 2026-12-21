@@ -60,7 +60,7 @@ internal sealed class WindowsMetrics : IMetricSource, IDisposable
                 MetricKind.DiskActivity => _pdh!.Has(DiskIdle),
                 MetricKind.NetworkDown or MetricKind.NetworkUp => _pdh!.Has(NetReceived),
                 // Sempre na lista: se faltar o sensor, o tile oferece a instalação.
-                MetricKind.CpuTemperature => true,
+                MetricKind.CpuTemperature or MetricKind.Fps => true,
                 MetricKind.DiskTemperature => Disks().Count > 0,
                 _ => true,
             };
@@ -151,6 +151,8 @@ internal sealed class WindowsMetrics : IMetricSource, IDisposable
                     return Sum(_sent, key.Device);
                 case MetricKind.CpuTemperature:
                     return SensorHostClient.Shared.Read();
+                case MetricKind.Fps:
+                    return SensorHostClient.Shared.ReadFps();
                 case MetricKind.DiskTemperature:
                     return DiskTemp(key.Device, key.Sensor);
                 default:
@@ -159,7 +161,12 @@ internal sealed class WindowsMetrics : IMetricSource, IDisposable
         }
     }
 
-    public string? Notice(MetricKind kind) => kind == MetricKind.CpuTemperature ? SensorHostClient.Shared.Notice : null;
+    public string? Notice(MetricKind kind) => kind switch
+    {
+        MetricKind.CpuTemperature => SensorHostClient.Shared.Notice,
+        MetricKind.Fps => SensorHostClient.Shared.FpsNotice,
+        _ => null,
+    };
 
     public async Task<double?> PingAsync(string host, CancellationToken cancellationToken)
     {
