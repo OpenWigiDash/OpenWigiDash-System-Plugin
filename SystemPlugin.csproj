@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
 
   <!-- Plugin "System" do OpenWigiDashManager (.NET 10, SDK 3.0). Widgets: Open Application, Execute, Audio Device, System Info,
-       Bluetooth Radio e Bluetooth Device. -->
+       Bluetooth Radio, Bluetooth Device, Multimedia e Now Playing. -->
   <PropertyGroup>
     <!-- 19041 = a mesma projeção do Windows que o Manager já carrega (Microsoft.Windows.SDK.NET 10.0.19041.38). O Bluetooth
          Radio usa a API de rádios do WinRT (Windows.Devices.Radios). -->
@@ -19,7 +19,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Authors>Victor Perez</Authors>
     <Product>System</Product>
-    <Description>Widgets do sistema para o WigiDash (OpenWigiDashManager): abrir aplicativos, rodar programas e comandos, trocar a placa de som, métricas do PC com minigráfico e controlar o Bluetooth.</Description>
+    <Description>Widgets do sistema para o WigiDash (OpenWigiDashManager): abrir aplicativos, rodar programas e comandos, trocar a placa de som, métricas do PC com minigráfico, controlar o Bluetooth e a mídia (tocar/pausar, faixas, volume e o que está tocando).</Description>
   </PropertyGroup>
 
   <!-- `dotnet pack` gera o pacote de plugin para o nuget.org (docs/sdk.md do OpenWigiDashManager,
@@ -29,7 +29,7 @@
     <PackageId>OpenWigiDash.System</PackageId>
     <Title>System</Title>
     <Version>1.0.0-preview.1</Version>
-    <PackageTags>system;launcher;applications;execute;command;audio;monitor;cpu;gpu;bluetooth</PackageTags>
+    <PackageTags>system;launcher;applications;execute;command;audio;monitor;cpu;gpu;bluetooth;media;volume;now-playing</PackageTags>
     <PackageProjectUrl>https://github.com/OpenWigiDash/OpenWigiDash-System-Plugin</PackageProjectUrl>
     <RepositoryUrl>https://github.com/OpenWigiDash/OpenWigiDash-System-Plugin</RepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>

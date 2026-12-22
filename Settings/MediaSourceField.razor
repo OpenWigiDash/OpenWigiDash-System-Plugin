@@ -1,0 +1,47 @@
+@using OpenWigiDash.SystemPlugin.Media
+@implements IDisposable
+
+@* Qual app o widget segue: o que o Windows estiver tocando, ou um app fixo entre os que têm mídia aberta agora. *@
+<MudSelect T="string" Value="@(AppId ?? "")" ValueChanged="Select" Label="App" Variant="Variant.Outlined"
+           HelperText="@HelperText">
+    <MudSelectItem Value="@("")">O que o Windows estiver tocando</MudSelectItem>
+    @if (AppId is not null && !Media.Sources.Any(s => Same(s.AppId, AppId)))
+    {
+        <MudSelectItem Value="@AppId">@(AppName ?? MediaRules.NameFromAppId(AppId)) (sem mídia aberta agora)</MudSelectItem>
+    }
+    @foreach (var source in Media.Sources)
+    {
+        <MudSelectItem Value="@source.AppId">@source.Name</MudSelectItem>
+    }
+</MudSelect>
+
+@code {
+    [Parameter, EditorRequired] public IMediaPlatform Media { get; set; } = null!;
+    [Parameter] public string? AppId { get; set; }
+    [Parameter] public string? AppName { get; set; }
+    [Parameter] public EventCallback<MediaSource?> SourceChanged { get; set; }
+
+    private const string HelperText =
+        "A lista mostra os apps com mídia aberta agora (abra o player e dê play para ele aparecer). Fixando um app, o widget ignora os outros.";
+
+    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    protected override void OnInitialized()
+    {
+        Media.EnsureStarted();
+        Media.Changed += OnChanged;
+    }
+
+    private Task Select(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return SourceChanged.InvokeAsync(null);
+        var source = Media.Sources.FirstOrDefault(s => Same(s.AppId, value))
+            ?? new MediaSource(value, AppName ?? MediaRules.NameFromAppId(value));
+        return SourceChanged.InvokeAsync(source);
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Media.Changed -= OnChanged;
+}

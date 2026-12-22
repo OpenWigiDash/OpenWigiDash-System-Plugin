@@ -1,0 +1,46 @@
+@using OpenWigiDash.SystemPlugin.Media
+@inherits WidgetSettingsComponent<NowPlayingInstance>
+@implements IDisposable
+
+@* Now Playing: qual app seguir, mostrar o nome do app e cor de fundo. *@
+<MudStack Spacing="4">
+    <MediaSourceField Media="@Instance.Media" AppId="@Config.AppId" AppName="@Config.AppName" SourceChanged="SelectSource" />
+
+    <MudSwitch T="bool" Value="@Config.ShowApp" ValueChanged="v => Save(Config with { ShowApp = v })" Color="Color.Primary"
+               Label="Mostrar o nome do app (Wide e Large)" />
+
+    <BackgroundColorField Value="@Config.Background" ValueChanged="v => Save(Config with { Background = v })" />
+
+    <MudText Typo="Typo.body2">@Now</MudText>
+    <MudText Typo="Typo.caption" Color="Color.Secondary">
+        Toque pausa ou volta a tocar. Deslize para a esquerda para a próxima faixa e para a direita para a anterior. No Large,
+        a faixa de baixo tem os botões anterior, tocar/pausar e próxima.
+    </MudText>
+</MudStack>
+
+@code {
+    private NowPlayingConfig Config => Instance.Config;
+
+    private string Now
+    {
+        get
+        {
+            var state = Instance.State;
+            if (!state.HasSession)
+                return Config.AppId is null ? "Nada tocando agora." : $"{state.AppName}: sem mídia aberta agora.";
+            var what = string.IsNullOrEmpty(state.Artist) ? state.Title : $"{state.Title} · {state.Artist}";
+            return $"{(state.IsPlaying ? "Tocando" : "Pausado")} em {state.AppName}: {what}";
+        }
+    }
+
+    private Task Save(NowPlayingConfig config) => Instance.SetConfigAsync(config);
+
+    private Task SelectSource(MediaSource? source) =>
+        Save(Config with { AppId = source?.AppId, AppName = source?.Name });
+
+    protected override void OnInitialized() => Instance.Changed += OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Instance.Changed -= OnChanged;
+}
