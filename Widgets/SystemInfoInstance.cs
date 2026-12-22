@@ -97,7 +97,22 @@ public sealed class SystemInfoInstance : IWidgetInstance
     public ValueTask<WidgetFrame> RenderAsync(RenderReason reason, CancellationToken cancellationToken) =>
         ValueTask.FromResult(SparklineRenderer.Render(_context.PixelSize, CurrentVisual()));
 
-    internal SparkVisual CurrentVisual() => BuildVisual(Config, _series?.Snapshot() ?? [], Notice());
+    internal SparkVisual CurrentVisual() => BuildVisual(Config, _series?.Snapshot() ?? [], Notice(), Caption());
+
+    /// <summary>O nome do jogo no rodapé, só no FPS e com a opção ligada.</summary>
+    private string? Caption()
+    {
+        if (Config.Metric != MetricKind.Fps || !Config.ShowAppName)
+            return null;
+        try
+        {
+            return Source.Caption(Config.Metric);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException)
+        {
+            return null;
+        }
+    }
 
     private string? Notice()
     {
@@ -113,7 +128,9 @@ public sealed class SystemInfoInstance : IWidgetInstance
 
     /// <summary>O que desenhar para a configuração e o histórico (bruto, na unidade do Windows).</summary>
     /// <param name="notice">Aviso no rodapé quando ainda não há número (ex.: "Toque para instalar").</param>
-    internal static SparkVisual BuildVisual(SystemInfoConfig config, IReadOnlyList<double?> raw, string? notice = null)
+    /// <param name="caption">Legenda no rodapé quando há número (o nome do jogo do FPS).</param>
+    internal static SparkVisual BuildVisual(SystemInfoConfig config, IReadOnlyList<double?> raw, string? notice = null,
+        string? caption = null)
     {
         var info = MetricCatalog.Get(config.Metric);
         var values = raw.Select(v => v is { } x ? MetricCatalog.Display(config.Metric, x, config.NetworkUnit) : (double?)null).ToList();
@@ -123,7 +140,7 @@ public sealed class SystemInfoInstance : IWidgetInstance
         var unit = last is null ? "" : info.Unit;
         var max = config.Max is { } m && m > info.DefaultMin ? m : info.DefaultMax;
         var alert = config.AlertAbove is { } limit && last is { } current && current > limit;
-        return new SparkVisual(config, title, text, unit, values, info.DefaultMin, max, alert, last is null ? notice : null);
+        return new SparkVisual(config, title, text, unit, values, info.DefaultMin, max, alert, last is null ? notice : caption);
     }
 
     public ValueTask OnTouchAsync(TouchEvent touch, CancellationToken cancellationToken)

@@ -104,7 +104,7 @@ de desempenho, DXGI e o kernel gráfico), sem admin e sem HWiNFO, LibreHardwareM
 | GPU W | `nvml.dll` que vem com o driver NVIDIA (sem ela, a opção some) |
 | Ping | Google, Cloudflare ou um host seu |
 | CPU °C | OpenWigiDash Sensor Host (LibreHardwareMonitor + driver PawnIO), instalado com um UAC na primeira vez |
-| FPS | Quadros do app em primeiro plano, pelos eventos de present do DirectX no ETW (como o PresentMon e a Game Bar), lidos pelo OpenWigiDash Sensor Host. Nada é injetado no jogo. Sem o PawnIO |
+| FPS | Quadros do app em primeiro plano, pelos eventos de present do DirectX no ETW (como o PresentMon e a Game Bar), lidos pelo OpenWigiDash Sensor Host. Nada é injetado no jogo. Sem o PawnIO. Opção para mostrar o nome do jogo no rodapé |
 
 CPU °C e FPS precisam de admin para ler; quem lê é o Sensor Host, uma tarefa agendada sem gatilho que só roda com o
 widget na tela. Ver [docs/SENSOR-HOST.md](docs/SENSOR-HOST.md).

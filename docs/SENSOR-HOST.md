@@ -83,6 +83,10 @@ nele e não num helper novo.
 - **Quem é o jogo:** o plugin manda `FPS <pid>` com o processo da janela em primeiro plano da sessão dele
   (`GetForegroundWindow`). Na área de trabalho, no próprio Manager ou com o jogo minimizado o helper responde `NONE` e
   o tile mostra "Sem jogo na tela".
+- **Nome do jogo** (opção "Mostrar o nome do jogo", pedido de 22/12/2026, desligada por padrão): o rodapé do tile
+  mostra o app medido. Vem do plugin, não do helper: o título da janela em primeiro plano (`InternalGetWindowText`,
+  que não manda mensagem e não trava com jogo travado), senão a descrição do exe, senão o nome do processo. Só aparece
+  com FPS lido.
 - **Fontes** (ids do PresentMon, `PresentData/ETW`): DXGI `Present_Start` (42, Direct3D 10/11/12), D3D9
   `Present_Start` (1) e, no DxgKrnl com a palavra-chave Present, `PresentHistory_Start` (171) e
   `PresentHistoryDetailed_Start` (215), que pegam Vulkan e OpenGL. Por processo vale a primeira fonte com eventos, nessa

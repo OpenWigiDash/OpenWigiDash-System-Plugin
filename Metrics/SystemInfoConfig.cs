@@ -83,6 +83,9 @@ public sealed record SystemInfoConfig
     public double? AlertAbove { get; init; }
     public string AlertColor { get; init; } = "#CC221E";
 
+    /// <summary>FPS: o nome do jogo (ou app) medido no rodapé do tile.</summary>
+    public bool ShowAppName { get; init; }
+
     public TapAction Tap { get; init; } = TapAction.TaskManager;
 
     /// <summary>Programa, arquivo ou endereço aberto no toque (com <see cref="TapAction.Custom"/>).</summary>

@@ -11,7 +11,8 @@ namespace OpenWigiDash.SystemPlugin.Rendering;
 /// <summary>O que o tile do System Info mostra.</summary>
 /// <param name="Values">Histórico na unidade mostrada, do mais velho ao mais novo; <c>null</c> = sem leitura naquele ponto.</param>
 /// <param name="Max">Topo do gráfico; <c>null</c> = automático pelo maior valor visível.</param>
-/// <param name="Notice">Aviso pequeno no rodapé (ex.: "Toque para instalar"); <c>null</c> = nenhum.</param>
+/// <param name="Notice">Texto pequeno no rodapé: um aviso sem leitura ("Toque para instalar") ou a legenda do valor (o nome
+/// do jogo do FPS); <c>null</c> = nenhum.</param>
 internal sealed record SparkVisual(
     SystemInfoConfig Config,
     string Title,

@@ -107,6 +107,24 @@ public class SensorHostTests
         Assert.Equal("63", reading.Value);
     }
 
+    [Fact]
+    public void FpsCaptionOnlyWithReading()
+    {
+        var config = new SystemInfoConfig { Metric = MetricKind.Fps, ShowAppName = true };
+        var playing = SystemInfoInstance.BuildVisual(config, [104.6], "Sem jogo na tela", "Call of Duty®");
+        Assert.Equal("Call of Duty®", playing.Notice);
+        Assert.Equal("105", playing.Value);
+        Assert.Equal("Sem jogo na tela", SystemInfoInstance.BuildVisual(config, [null], "Sem jogo na tela", "Call of Duty®").Notice);
+    }
+
+    [Fact]
+    public void AppNameIsOneLine()
+    {
+        Assert.Equal("Call of Duty® HQ", ForegroundApp.Clean("  Call of Duty®\r\n HQ \t"));
+        Assert.Null(ForegroundApp.Clean(" \r\n "));
+        Assert.Null(ForegroundApp.Clean(null));
+    }
+
     [Theory]
     [MemberData(nameof(SystemInfoRenderTests.Sizes), MemberType = typeof(SystemInfoRenderTests))]
     public void DrawsNoticeInEverySize(int width, int height)
