@@ -80,6 +80,9 @@
                     "@SensorHostSetup.TaskPath" no Agendador de Tarefas, sem gatilho, para todas as contas deste PC. Para o
                     FPS, o driver PawnIO não é instalado. Ela só roda enquanto este widget está na tela e fecha sozinha.
                 </MudText>
+                <MudCheckBox T="bool" Value="C.ShowAppName" ValueChanged="v => Save(C with { ShowAppName = v })" Color="Color.Primary">
+                    Mostrar o nome do jogo (ou app) no rodapé
+                </MudCheckBox>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_sensorBusy" OnClick="InstallFpsSensor"
                                StartIcon="@Icons.Material.Filled.SportsEsports">

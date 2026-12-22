@@ -22,6 +22,9 @@ internal interface IMetricSource
 
     /// <summary>Aviso curto para o tile quando a métrica ainda não tem número (ex.: "Toque para instalar").</summary>
     string? Notice(MetricKind kind) => null;
+
+    /// <summary>Legenda do valor atual, no rodapé do tile (ex.: o nome do jogo do FPS). <c>null</c> = nenhuma.</summary>
+    string? Caption(MetricKind kind) => null;
 }
 
 /// <summary>Uma série que uma ou mais instâncias mostram: os últimos valores, na ordem em que chegaram.</summary>

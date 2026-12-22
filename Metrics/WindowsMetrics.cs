@@ -168,6 +168,8 @@ internal sealed class WindowsMetrics : IMetricSource, IDisposable
         _ => null,
     };
 
+    public string? Caption(MetricKind kind) => kind == MetricKind.Fps ? SensorHostClient.Shared.FpsApp : null;
+
     public async Task<double?> PingAsync(string host, CancellationToken cancellationToken)
     {
         using var ping = new Ping();

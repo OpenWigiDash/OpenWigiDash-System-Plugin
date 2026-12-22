@@ -57,6 +57,8 @@ internal sealed class SensorHostClient : IDisposable
     private DateTime _latestAt;
     private double? _fps;
     private DateTime _fpsAt;
+    private string? _fpsApp;
+    private (nint Window, uint ProcessId, string? Name)? _appCache;
     private bool _connected;
 
     public SensorHostState State { get; private set; } = SensorHostState.Idle;
@@ -94,6 +96,16 @@ internal sealed class SensorHostClient : IDisposable
             _fpsWantedAt = DateTime.UtcNow;
             EnsureLoop();
             return DateTime.UtcNow - _fpsAt < FreshFor ? _fps : null;
+        }
+    }
+
+    /// <summary>O nome do jogo (ou app) do último FPS, se ele for recente; <c>null</c> sem FPS agora.</summary>
+    public string? FpsApp
+    {
+        get
+        {
+            lock (_gate)
+                return _fps is not null && DateTime.UtcNow - _fpsAt < FreshFor ? _fpsApp : null;
         }
     }
 
@@ -213,14 +225,18 @@ internal sealed class SensorHostClient : IDisposable
                 if (FpsWanted)
                 {
                     double? fps = null;
-                    if (ForegroundApp.ProcessId() is { } pid)
+                    string? app = null;
+                    if (ForegroundApp.Current() is { } front)
                     {
-                        await writer.WriteLineAsync(SensorHostProtocol.FpsRequest(pid)).ConfigureAwait(false);
+                        await writer.WriteLineAsync(SensorHostProtocol.FpsRequest(front.ProcessId)).ConfigureAwait(false);
                         fps = SensorHostProtocol.ParseFps(await ReadLineAsync(reader).ConfigureAwait(false));
+                        if (fps is not null)
+                            app = AppName(front.Window, front.ProcessId);
                     }
                     lock (_gate)
                     {
                         _fps = fps;
+                        _fpsApp = app;
                         _fpsAt = DateTime.UtcNow;
                     }
                 }
@@ -243,6 +259,16 @@ internal sealed class SensorHostClient : IDisposable
         {
         }
         return true;
+    }
+
+    /// <summary>O nome do app medido; só é buscado de novo quando a janela ou o processo em primeiro plano muda.</summary>
+    private string? AppName(nint window, uint processId)
+    {
+        if (_appCache is { } cached && cached.Window == window && cached.ProcessId == processId)
+            return cached.Name;
+        var name = ForegroundApp.Name(window, processId);
+        _appCache = (window, processId, name);
+        return name;
     }
 
     /// <summary>
