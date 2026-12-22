@@ -14,10 +14,13 @@ plugin "System" do Stream Deck.
 | System Info | Uma métrica do PC (CPU, GPU, RAM, VRAM, rede, disco, ping) com o valor grande e um minigráfico em tempo real, como o System Vitals do Stream Deck. Sem programa de terceiros, a não ser a temperatura do CPU, que instala o OpenWigiDash Sensor Host na primeira vez ([docs/SENSOR-HOST.md](docs/SENSOR-HOST.md)) |
 | Bluetooth Radio | Liga e desliga o Bluetooth do PC, como a chave da Central de Ações. Bolinha verde = ligado |
 | Bluetooth Device | Conecta e desconecta um aparelho pareado (fone, caixa, controle...). Bolinha verde = conectado; com o Bluetooth desligado, liga antes ([Bluetooth](#bluetooth)) |
+| Multimedia | Botão de mídia do Windows, como o Multimedia do Stream Deck: tocar/pausar, próxima, anterior, parar, volume +, volume − e mudo. Vale para qualquer player ([Mídia](#mídia)) |
+| Now Playing | O que está tocando no Windows: capa, título, artista, app e progresso. Toque pausa, deslizar troca de faixa; no Large, botões anterior/tocar/próxima ([Mídia](#mídia)) |
 
-Tamanhos: Mini (meia célula) e Small (o 1x1 da grade antiga). O System Info também tem Wide e Large.
+Tamanhos: Mini (meia célula) e Small (o 1x1 da grade antiga). O System Info também tem Wide e Large; o Now Playing tem
+Small, Wide e Large.
 
-Próximos: os outros do System do Stream Deck (Website, Hotkey, Text, Multimedia). Ver [docs/PLANO.md](docs/PLANO.md).
+Próximos: os outros do System do Stream Deck (Website, Hotkey, Text). Ver [docs/PLANO.md](docs/PLANO.md).
 
 ## Open Application
 
@@ -109,6 +112,40 @@ widget na tela. Ver [docs/SENSOR-HOST.md](docs/SENSOR-HOST.md).
 Aparência como no System Vitals: seis estilos de gráfico, temas prontos (azul-marinho, verde-limão, azul), a paleta de
 32 cores dele, tamanho, cor e contorno do título e do valor, unidade em sobrescrito, "Base ↑" e alerta por cor acima
 de um valor. Toque abre o Gerenciador de Tarefas (ou outro programa). Fonte Rajdhani (licença OFL, em `Fonts/`).
+
+## Mídia
+
+Os widgets Multimedia e Now Playing usam o controle de mídia do Windows (`GlobalSystemMediaTransportControlsSessionManager`),
+o mesmo do painel que aparece com as teclas de mídia. Funcionam com qualquer app que aparece ali: Spotify, Apple Music,
+Media Player, VLC, YouTube e outros sites no Chrome, Edge ou Firefox. Sem programa extra e sem login.
+
+- **App**: "O que o Windows estiver tocando" (padrão) segue a sessão que o Windows considera atual, a mesma que as teclas de
+  mídia controlam. Ou fixe um app da lista (os que têm mídia aberta agora): o widget ignora os outros e fica apagado com o
+  app fechado. Navegador com várias abas tocando conta como um app só, e vale a aba que está tocando.
+- **Sem nenhum player aberto**, o Multimedia sem app fixo manda a tecla de mídia mesmo assim, como um teclado multimídia.
+  Players que não usam o controle do Windows ainda recebem.
+
+### Multimedia
+
+- **Ação**: tocar/pausar, próxima faixa, faixa anterior, parar, aumentar o volume, diminuir o volume ou mudo.
+- Tocar/pausar mostra pausa enquanto toca (com a bolinha verde) e o nome da música no Small. "Parar" pausa nos players que
+  não têm parar.
+- Volume: o da saída padrão do Windows, o mesmo da barra de tarefas. O tile mostra o nível ("45%"); **Passo** de 1, 2, 5
+  (padrão) ou 10 pontos, sempre em múltiplos (de 47% sobe para 50%). Segurando Volume + ou −, continua mudando. Subir o
+  volume tira do mudo. O mudo mostra o alto-falante cortado. Acompanha mudanças feitas por fora (teclado, barra de
+  tarefas) e a troca da saída padrão (Audio Device).
+- Player recusou (ex.: "próxima" num vídeo ao vivo): borda vermelha por 2 s.
+
+### Now Playing
+
+- **Small**: capa no tile todo, título e artista por cima e uma barra fina de progresso embaixo.
+- **Wide**: capa à esquerda; nome do app, título, artista e a barra com tempo decorrido e total à direita.
+- **Large**: capa e textos em cima (título em até duas linhas) e uma faixa de botões embaixo: anterior, tocar/pausar e
+  próxima (apagados quando o player não oferece).
+- Pausado, a capa fica apagada com um "play" no meio. Sem capa, mostra o ícone do app. Miniatura de vídeo (16:9) é
+  cortada para caber.
+- Toque pausa ou volta a tocar; deslizar para a esquerda vai para a próxima e para a direita, para a anterior.
+- A barra anda sozinha a cada segundo enquanto toca, e para com a tela em repouso.
 
 ## Requisitos
 

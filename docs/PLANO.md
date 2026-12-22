@@ -10,7 +10,8 @@ Substituto do plugin "System" do Stream Deck no OpenWigiDashManager, já no SDK 
 | 1 | Open Application | Primeira versão (1.0.0-preview.1) |
 | 2 | Audio Device (trocar a placa de som padrão do Windows) | Feito (mesma versão 1.0.0-preview.1) |
 | 3 | System Info (métrica do PC com minigráfico, como o System Vitals) | Primeira versão; falta teste no PC. Plano: [SYSTEM-INFO.md](SYSTEM-INFO.md) |
-| 4+ | Website, Hotkey, Hotkey Switch, Open, Close, Text, Multimedia | Depois, conforme o uso |
+| 4 | Multimedia e Now Playing (mídia do Windows, qualquer player) | Primeira versão; falta teste no PC |
+| 5+ | Website, Hotkey, Hotkey Switch, Open, Close, Text | Depois, conforme o uso |
 
 ## Open Application
 
@@ -103,6 +104,26 @@ também acompanha quando o padrão é trocado por fora.
 
 Hoje esse código seria só do System: o "Set Audio Device" do plugin Discord troca o dispositivo dentro do Discord,
 pelo RPC dele. Vale levar ao SDK quando um segundo plugin precisar.
+
+## Mídia (Multimedia e Now Playing)
+
+- **Fonte**: `GlobalSystemMediaTransportControlsSessionManager` (WinRT, já na projeção 19041). `MediaService` escuta todas as
+  sessões, guarda uma por app (a que toca, ou a atual do Windows) e lê nome e ícone do app uma vez: pelo Iniciar quando
+  o AUMID é de lá, pelo exe do processo quando o Windows só dá `vlc.exe`.
+- **Sem sessão**: o Multimedia sem app fixo manda `VK_MEDIA_*` (`keybd_event`), para players fora do controle do Windows.
+- **Volume**: `IAudioEndpointVolume` da saída padrão, com o aviso `IAudioEndpointVolumeCallback`; reabre quando o
+  `AudioService` avisa troca de dispositivo.
+- O plugin Spotify tem o próprio "Tocando agora" só do Spotify, com a API dele (letra, fila, aparelhos). Estes são os
+  genéricos, para qualquer player.
+
+Roteiro no PC:
+
+1. `.\deploy.ps1 -RestartManager` e pôr um Multimedia (Tocar/pausar) e um Now Playing Wide e um Large numa página.
+2. Spotify tocando: capa, título, artista, barra andando; toque pausa, deslizar troca de faixa; botões do Large.
+3. YouTube no Edge/Chrome: a miniatura aparece cortada para quadrado; "próxima" funciona em playlist.
+4. Fixar o Spotify no Now Playing e tocar um vídeo: o tile continua no Spotify. Fechar o Spotify: "Spotify fechado".
+5. Volume +/−: passo de 5, segurar repete, nível acompanha o teclado. Mudo alterna e mostra o alto-falante cortado.
+6. Trocar a saída padrão (Audio Device) e conferir que o volume mostrado é o da nova saída.
 
 ## O que levar para o SDK (proposta, nada mudado ainda)
 

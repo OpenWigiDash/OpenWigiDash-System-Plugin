@@ -310,7 +310,7 @@ public static class TileRenderer
     }
 
     /// <summary>Glifo centrado em <paramref name="box"/>, com o maior lado do desenho igual a <paramref name="target"/>.</summary>
-    private static void FillGlyph(Graphics g, string glyph, RectangleF box, float target, Brush brush)
+    internal static void FillGlyph(Graphics g, string glyph, RectangleF box, float target, Brush brush)
     {
         using var path = new GraphicsPath();
         using (var family = new FontFamily(IconFont))
@@ -339,7 +339,7 @@ public static class TileRenderer
         FillGlyph(g, badge.Glyph, rect, d * 0.62f, Brushes.White);
     }
 
-    private static GraphicsPath RoundedRect(RectangleF r, float radius)
+    internal static GraphicsPath RoundedRect(RectangleF r, float radius)
     {
         var path = new GraphicsPath();
         var dia = radius * 2;
@@ -466,7 +466,7 @@ public static class TileRenderer
         FillGlyph(g, glyph, rect, d * 0.55f, Brushes.White);
     }
 
-    private static FontFamily ResolveFamily(string name)
+    internal static FontFamily ResolveFamily(string name)
     {
         try
         {
@@ -478,7 +478,7 @@ public static class TileRenderer
         }
     }
 
-    private static Color ToColor(WidgetColor c) => Color.FromArgb(c.R, c.G, c.B);
+    internal static Color ToColor(WidgetColor c) => Color.FromArgb(c.R, c.G, c.B);
 
     /// <summary>Bitmap para quadro Bgra32. Igual ao dos plugins Discord e Stream Deck Mirror (candidato ao SDK).</summary>
     internal static WidgetFrame ToFrame(Bitmap bitmap)

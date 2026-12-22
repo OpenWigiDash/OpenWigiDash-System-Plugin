@@ -1,0 +1,84 @@
+@using OpenWigiDash.SystemPlugin.Media
+@inherits WidgetSettingsComponent<MultimediaInstance>
+@implements IDisposable
+
+@* Multimedia: ação, app (nas ações de mídia) ou passo (nas de volume), título e cor; e um botão para testar. *@
+<MudStack Spacing="4">
+    <MudSelect T="MediaAction" Value="@Config.Action" ValueChanged="a => Save(Config with { Action = a })" Label="Ação"
+               Variant="Variant.Outlined">
+        @foreach (var action in Enum.GetValues<MediaAction>())
+        {
+            <MudSelectItem Value="@action">@action.Label()</MudSelectItem>
+        }
+    </MudSelect>
+
+    @if (Config.Action.IsVolume())
+    {
+        @if (Config.Action != MediaAction.Mute)
+        {
+            <MudSelect T="int" Value="@Config.Step" ValueChanged="s => Save(Config with { Step = s })" Label="Passo"
+                       Variant="Variant.Outlined" HelperText="Quanto cada toque muda. Segurando o botão, o volume continua mudando.">
+                @foreach (var step in MultimediaInstance.Steps)
+                {
+                    <MudSelectItem Value="@step">@step%</MudSelectItem>
+                }
+            </MudSelect>
+        }
+        <MudText Typo="Typo.caption" Color="Color.Secondary">
+            Volume da saída padrão do Windows, o mesmo da barra de tarefas. Subir o volume tira do mudo.
+        </MudText>
+    }
+    else
+    {
+        <MediaSourceField Media="@Instance.Media" AppId="@Config.AppId" AppName="@Config.AppName" SourceChanged="SelectSource" />
+    }
+
+    <MudTextField T="string" Value="@Config.Title" ValueChanged="t => Save(Config with { Title = t })" Label="Título"
+                  Variant="Variant.Outlined" Immediate="false" Clearable="true" HelperText="@TitleHelp" />
+
+    <BackgroundColorField Value="@Config.Background" ValueChanged="v => Save(Config with { Background = v })" />
+
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+        <MudText Typo="Typo.body2">@Now</MudText>
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => Instance.RunAsync()">Testar</MudButton>
+    </MudStack>
+</MudStack>
+
+@code {
+    private MultimediaConfig Config => Instance.Config;
+
+    private string TitleHelp => Config.Action switch
+    {
+        MediaAction.PlayPause => "Vazio = mostra a música que está tocando (no Small).",
+        MediaAction.VolumeUp or MediaAction.VolumeDown or MediaAction.Mute => "Vazio = mostra o volume (ex.: 45%).",
+        _ => "Vazio = só o ícone.",
+    };
+
+    private string Now
+    {
+        get
+        {
+            if (Config.Action.IsVolume())
+            {
+                var volume = Instance.Volume;
+                return !volume.Available ? "Sem saída de áudio" : volume.Muted ? $"Mudo ({volume.Percent}%)" : $"Volume: {volume.Percent}%";
+            }
+            var state = Instance.State;
+            if (!state.HasSession)
+                return Config.AppId is null ? "Nada tocando (o toque manda a tecla de mídia)" : $"{state.AppName}: sem mídia aberta";
+            var what = string.IsNullOrEmpty(state.Artist) ? state.Title : $"{state.Title} · {state.Artist}";
+            return $"{(state.IsPlaying ? "Tocando" : "Pausado")}: {what} ({state.AppName})";
+        }
+    }
+
+    private Task Save(MultimediaConfig config) => Instance.SetConfigAsync(config);
+
+    private Task SelectSource(MediaSource? source) =>
+        Save(Config with { AppId = source?.AppId, AppName = source?.Name });
+
+    protected override void OnInitialized() => Instance.Changed += OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Instance.Changed -= OnChanged;
+}
